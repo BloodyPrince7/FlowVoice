@@ -56,6 +56,7 @@ export interface VoiceMutationLog {
 export interface GraphMutationResponse {
   summary: string;
   explanation?: string;
+  isExplanationQuery?: boolean;
   replaceAll?: boolean;
   layoutDirection?: 'LR' | 'TB' | 'NONE';
   addNodes?: Array<{

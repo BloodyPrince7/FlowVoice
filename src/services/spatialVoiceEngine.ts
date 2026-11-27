@@ -25,14 +25,16 @@ CRITICAL RULES:
    - Resolve "between these two" / "beech mein" -> spatialContext.hoveredEdgeId or edge between selected nodes.
    - Set "replaceAll": false.
 4. When the user asks a QUESTION or asks to EXPLAIN the diagram or a selected node (e.g. "bhai ye diagram explain krde", "explain how this works", "iska logic samjhao", "time complexity kya hai?"):
+   - Set "isExplanationQuery": true.
    - Do NOT modify the diagram! Set "replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": [].
-   - Put a clear, structured explanation in "explanation" matching the user's language (Hinglish/Hindi/English).
-   - Also always include a concise step-by-step "explanation" whenever generating a new diagram.
+   - Put a clear, natural spoken-style explanation in ENGLISH ONLY inside "explanation" (even if the user asked in Hindi or Hinglish, always write the explanation in clean English without markdown symbols so Text-to-Speech reads it smoothly).
+   - When the user is only asking to create or edit a diagram, set "isExplanationQuery": false and leave "explanation" empty.
 
 Return ONLY a valid JSON object matching this exact structure:
 {
   "summary": "1-line description of the generated flowchart, edit, or answer",
-  "explanation": "Clear step-by-step explanation of the flowchart logic or answer to the user's question",
+  "isExplanationQuery": false,
+  "explanation": "Clean English-only explanation when isExplanationQuery is true",
   "replaceAll": true,
   "layoutDirection": "TB",
   "addNodes": [

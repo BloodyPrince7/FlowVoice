@@ -9,9 +9,9 @@ CRITICAL RULES:
 3. When the user gives an incremental or spatial edit command ("this", "these", "between these two", "isko", "in dono ke beech mein"):
    - Resolve spatial references using spatialContext and set "replaceAll": false.
 4. When the user asks to EXPLAIN the diagram or asks a question about it ("bhai diagram explain krde", "explain this", "iska logic samjhao"):
-   - Leave the diagram unchanged ("replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": []) and write a clear step-by-step breakdown in "explanation" (in the user's language: Hinglish, Hindi, or English). Always populate "explanation" even when creating diagrams.
+   - Set "isExplanationQuery": true, leave the diagram unchanged ("replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": []), and write a clear, natural explanation in ENGLISH ONLY in "explanation" (even if the query was in Hindi/Hinglish) without markdown asterisks so Text-to-Speech can speak it directly. When only drawing or editing a diagram, set "isExplanationQuery": false.
 
-Return ONLY a valid JSON object with: summary, explanation, replaceAll, layoutDirection, addNodes, updateNodes, deleteNodeIds, addEdges, deleteEdgeIds, groupSelection.`;
+Return ONLY a valid JSON object with: summary, isExplanationQuery, explanation, replaceAll, layoutDirection, addNodes, updateNodes, deleteNodeIds, addEdges, deleteEdgeIds, groupSelection.`;
 
 function extractJsonObject(rawText) {
   const cleaned = String(rawText)

@@ -31,6 +31,7 @@ import {
   Copy,
   Send,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   FlowNode,
@@ -74,10 +75,9 @@ const CanvasWorkspace: React.FC = () => {
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>([]);
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
 
-  // AI Explanation Side Panel State
-  const [showAiPanel, setShowAiPanel] = useState(false);
-  const [aiResponses, setAiResponses] = useState<AiResponseItem[]>([]);
-  const [hasUnreadAi, setHasUnreadAi] = useState(false);
+  // Query-triggered AI Explanation Box & Auto-TTS Mute State
+  const [activeExplanation, setActiveExplanation] = useState<AiResponseItem | null>(null);
+  const [isSpeechMuted, setIsSpeechMuted] = useState(false);
 
   // Spatial Context Tracking
   const [cursorCanvasPos, setCursorCanvasPos] = useState<{ x: number; y: number }>({
@@ -336,7 +336,22 @@ const CanvasWorkspace: React.FC = () => {
 
       setStatusMessage(mutation.summary);
 
-      if (mutation.explanation || mutation.summary) {
+      const lowerPrompt = spokenPrompt.toLowerCase();
+      const isExplanationQuery =
+        Boolean(mutation.isExplanationQuery) ||
+        !hasGraphChanges ||
+        lowerPrompt.includes('explain') ||
+        lowerPrompt.includes('samjha') ||
+        lowerPrompt.includes('smjha') ||
+        lowerPrompt.includes('kya ') ||
+        lowerPrompt.includes('kaise') ||
+        lowerPrompt.includes('why') ||
+        lowerPrompt.includes('how ') ||
+        lowerPrompt.includes('complexity') ||
+        lowerPrompt.includes('?');
+
+      if (isExplanationQuery && (mutation.explanation || mutation.summary)) {
+        const spokenText = (mutation.explanation || mutation.summary).replace(/[*#`]/g, '');
         const newItem: AiResponseItem = {
           id: `ai_${Date.now()}`,
           timestamp: new Date().toLocaleTimeString([], {
@@ -345,28 +360,23 @@ const CanvasWorkspace: React.FC = () => {
           }),
           prompt: spokenPrompt,
           summary: mutation.summary || 'Explanation',
-          explanation: mutation.explanation || mutation.summary,
+          explanation: spokenText,
         };
-        setAiResponses((prev) => [newItem, ...prev]);
+        setActiveExplanation(newItem);
 
-        const lowerPrompt = spokenPrompt.toLowerCase();
-        const isExplanationQuery =
-          !hasGraphChanges ||
-          lowerPrompt.includes('explain') ||
-          lowerPrompt.includes('samjha') ||
-          lowerPrompt.includes('smjha') ||
-          lowerPrompt.includes('kya ') ||
-          lowerPrompt.includes('kaise') ||
-          lowerPrompt.includes('why') ||
-          lowerPrompt.includes('how ') ||
-          lowerPrompt.includes('complexity') ||
-          lowerPrompt.includes('?');
-
-        if (isExplanationQuery) {
-          setShowAiPanel(true);
-          setHasUnreadAi(false);
-        } else if (!showAiPanel) {
-          setHasUnreadAi(true);
+        // Automatically speak the explanation in English unless muted
+        if (!isSpeechMuted && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(spokenText);
+          utterance.lang = 'en-US';
+          utterance.rate = 1.03;
+          window.speechSynthesis.speak(utterance);
+        }
+      } else if (hasGraphChanges) {
+        // Hide old explanation card when user draws a new diagram
+        setActiveExplanation(null);
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
         }
       }
     },
@@ -374,7 +384,7 @@ const CanvasWorkspace: React.FC = () => {
       nodes,
       edges,
       spatialContext.cursorCanvasPos,
-      showAiPanel,
+      isSpeechMuted,
       pushUndoSnapshot,
       setNodes,
       setEdges,
@@ -535,12 +545,22 @@ const CanvasWorkspace: React.FC = () => {
     [nodes, edges, pushUndoSnapshot, setEdges]
   );
 
-  const speakTextAloud = (text: string) => {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 1.05;
-    window.speechSynthesis.speak(utterance);
+  const toggleMuteSpeech = () => {
+    setIsSpeechMuted((prev) => {
+      const nextMuted = !prev;
+      if ('speechSynthesis' in window) {
+        if (nextMuted) {
+          window.speechSynthesis.cancel();
+        } else if (activeExplanation) {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(activeExplanation.explanation);
+          utterance.lang = 'en-US';
+          utterance.rate = 1.03;
+          window.speechSynthesis.speak(utterance);
+        }
+      }
+      return nextMuted;
+    });
   };
 
   const mermaidCode = useMemo(() => generateMermaidCode(nodes, edges, 'LR'), [nodes, edges]);
@@ -685,31 +705,12 @@ const CanvasWorkspace: React.FC = () => {
           </button>
         </div>
 
-        {/* Top-Right: Explanation Panel, API Key, Export, Theme */}
+        {/* Top-Right: API Key, Export, Theme */}
         <div
           className={`pointer-events-auto flex items-center gap-1 rounded-lg border px-1.5 py-1 shadow-sm ${
             isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
           }`}
         >
-          <button
-            onClick={() => {
-              setShowAiPanel((prev) => !prev);
-              setHasUnreadAi(false);
-            }}
-            className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
-              showAiPanel
-                ? isDark
-                  ? 'bg-zinc-100 text-zinc-900'
-                  : 'bg-zinc-900 text-white'
-                : isDark
-                ? 'hover:bg-zinc-800 text-zinc-300'
-                : 'hover:bg-zinc-100 text-zinc-700'
-            }`}
-          >
-            <span>Notes</span>
-            {hasUnreadAi && <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />}
-          </button>
-
           <button
             onClick={() => setShowApiModal(true)}
             className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
@@ -880,13 +881,13 @@ const CanvasWorkspace: React.FC = () => {
         </ReactFlow>
       </div>
 
-      {/* CLEAN MONOCHROME BOTTOM COMMAND BAR + EXPLANATION DRAWER RIGHT ABOVE IT */}
+      {/* CLEAN MONOCHROME BOTTOM COMMAND BAR + QUERY-TRIGGERED EXPLANATION BOX RIGHT ABOVE IT */}
       <div className="pointer-events-none absolute bottom-5 left-1/2 z-30 w-full max-w-xl -translate-x-1/2 px-4">
         <div className="pointer-events-auto flex flex-col items-center gap-2">
-          {/* EXPLANATION CARD DIRECTLY ABOVE INPUT BAR */}
-          {showAiPanel && (
+          {/* EXPLANATION CARD (Appears automatically only when user asks an explanation/question) */}
+          {activeExplanation && (
             <div
-              className={`flex max-h-56 w-full flex-col rounded-xl border shadow-2xl ${
+              className={`flex max-h-52 w-full flex-col rounded-xl border shadow-2xl ${
                 isDark ? 'border-zinc-800 bg-[#141417]/98' : 'border-zinc-200 bg-white/98'
               }`}
             >
@@ -895,50 +896,45 @@ const CanvasWorkspace: React.FC = () => {
                   isDark ? 'border-zinc-800' : 'border-zinc-200'
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold tracking-tight">
-                    {aiResponses[0]?.summary || 'Diagram Explanation'}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="truncate text-xs font-semibold tracking-tight">
+                    {activeExplanation.summary}
                   </span>
-                  {aiResponses[0] && (
-                    <span className="font-mono text-[10px] text-zinc-500">
-                      {aiResponses[0].timestamp}
-                    </span>
-                  )}
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  {aiResponses[0] && (
-                    <button
-                      onClick={() => speakTextAloud(aiResponses[0].explanation)}
-                      className={`rounded p-1 transition cursor-pointer ${
-                        isDark ? 'hover:bg-zinc-800 text-zinc-400' : 'hover:bg-zinc-100 text-zinc-600'
-                      }`}
-                      title="Read aloud"
-                    >
-                      <Volume2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                  {nodes.length > 0 && (
-                    <button
-                      onClick={() =>
-                        handleRunCommand(
-                          selectedNodes.length === 1
-                            ? `Explain what the "${selectedNodes[0].data.label}" step does in this diagram`
-                            : 'Explain the step-by-step logic of this diagram'
-                        )
-                      }
-                      disabled={isProcessingVoice}
-                      className={`rounded border px-2 py-0.5 text-[10px] font-medium transition cursor-pointer ${
-                        isDark
-                          ? 'border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
-                          : 'border-zinc-300 bg-zinc-100 hover:bg-zinc-200 text-zinc-800'
-                      }`}
-                    >
-                      {selectedNodes.length === 1 ? 'Explain Node' : 'Explain All'}
-                    </button>
-                  )}
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
-                    onClick={() => setShowAiPanel(false)}
+                    onClick={toggleMuteSpeech}
+                    className={`flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium transition cursor-pointer ${
+                      isSpeechMuted
+                        ? isDark
+                          ? 'border-zinc-700 bg-zinc-800/80 text-zinc-400'
+                          : 'border-zinc-300 bg-zinc-100 text-zinc-500'
+                        : isDark
+                        ? 'border-zinc-600 bg-zinc-100 text-zinc-900'
+                        : 'border-zinc-900 bg-zinc-900 text-white'
+                    }`}
+                    title={isSpeechMuted ? 'Unmute voice explanation' : 'Mute voice explanation'}
+                  >
+                    {isSpeechMuted ? (
+                      <>
+                        <VolumeX className="h-3 w-3" />
+                        <span>Muted</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="h-3 w-3" />
+                        <span>Mute</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveExplanation(null);
+                      if ('speechSynthesis' in window) {
+                        window.speechSynthesis.cancel();
+                      }
+                    }}
                     className="px-1 text-xs opacity-50 hover:opacity-100 cursor-pointer"
                   >
                     ✕
@@ -947,19 +943,13 @@ const CanvasWorkspace: React.FC = () => {
               </div>
 
               <div className="flex-1 overflow-y-auto px-3.5 py-2.5">
-                {aiResponses.length === 0 ? (
-                  <div className="py-3 text-center text-xs text-zinc-500">
-                    Ask a question below (e.g. "explain this diagram") or click Explain All.
-                  </div>
-                ) : (
-                  <div
-                    className={`whitespace-pre-line text-xs leading-relaxed ${
-                      isDark ? 'text-zinc-300' : 'text-zinc-700'
-                    }`}
-                  >
-                    {aiResponses[0].explanation}
-                  </div>
-                )}
+                <div
+                  className={`whitespace-pre-line text-xs leading-relaxed ${
+                    isDark ? 'text-zinc-300' : 'text-zinc-700'
+                  }`}
+                >
+                  {activeExplanation.explanation}
+                </div>
               </div>
             </div>
           )}

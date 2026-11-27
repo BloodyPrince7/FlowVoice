@@ -22,14 +22,16 @@ CRITICAL RULES:
    - Resolve "between these two" / "beech mein" -> spatialContext.hoveredEdgeId or edge between selected nodes.
    - Set "replaceAll": false.
 4. When the user asks a QUESTION or asks to EXPLAIN the diagram or a specific selected node (e.g. "bhai ye diagram explain krde", "explain how this works", "iska logic samjhao", "what is the time complexity?", "ye box kya karta hai?"):
-   - Do NOT clear or break the existing diagram! Set "replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": [].
-   - Write a clear, step-by-step explanation in the "explanation" field (in the same language/style the user spoke — Hinglish, Hindi, or English).
-   - Even when generating or editing a diagram, ALWAYS provide a helpful step-by-step breakdown in "explanation" explaining the logic of the flowchart!
+   - Set "isExplanationQuery": true.
+   - Do NOT clear or modify the existing diagram! Set "replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": [].
+   - Write a clear, concise, conversational explanation in ENGLISH ONLY inside the "explanation" field (even if the user asked in Hindi or Hinglish, always respond in clean English prose without markdown asterisks so Text-to-Speech can read it naturally out loud).
+   - When the user is only asking to draw or edit a diagram (not asking for an explanation), set "isExplanationQuery": false and leave "explanation" empty.
 
 Return ONLY a valid JSON object (no markdown fences around it if possible) matching this exact structure:
 {
   "summary": "1-line description of the generated flowchart, edit, or answer",
-  "explanation": "Clear step-by-step explanation of the diagram, algorithm logic, or answer to the user's question (use bullet points with • or numbered steps separated by newlines)",
+  "isExplanationQuery": false,
+  "explanation": "Clean English-only explanation when isExplanationQuery is true",
   "replaceAll": true,
   "layoutDirection": "TB",
   "addNodes": [
