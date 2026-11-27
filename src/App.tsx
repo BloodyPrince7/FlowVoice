@@ -48,6 +48,7 @@ import {
   GraphMutationResponse,
 } from './types/canvas';
 import { CustomFlowNode, COLOR_PALETTES } from './components/CanvasNodes';
+import { IntroLoader } from './components/IntroLoader';
 import { applyAutoLayout, generateMermaidCode, EDGE_COLORS } from './utils/layout';
 import { executeSpatialVoiceCommand, getResolvedApiKey } from './services/spatialVoiceEngine';
 
@@ -1007,8 +1008,11 @@ const CanvasWorkspace: React.FC = () => {
 };
 
 export default function App() {
+  const [showIntro, setShowIntro] = useState(true);
+
   return (
     <ReactFlowProvider>
+      {showIntro && <IntroLoader onComplete={() => setShowIntro(false)} />}
       <CanvasWorkspace />
     </ReactFlowProvider>
   );

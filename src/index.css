@@ -90,3 +90,61 @@
 .wispr-listening-glow {
   animation: wisprPulse 1.8s infinite cubic-bezier(0.4, 0, 0.6, 1);
 }
+
+/* Intro Splash Loader Keyframes */
+@keyframes loaderEdgeDraw {
+  0% {
+    stroke-dasharray: 180;
+    stroke-dashoffset: 180;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dasharray: 180;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes loaderWavePulse {
+  0%, 100% {
+    transform: scaleY(0.55);
+  }
+  50% {
+    transform: scaleY(1.25);
+  }
+}
+
+@keyframes loaderProgressFill {
+  0% {
+    width: 0%;
+  }
+  40% {
+    width: 55%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.loader-edge-draw {
+  animation: loaderEdgeDraw 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.35s forwards;
+  opacity: 0;
+}
+
+.loader-edge-draw-delayed {
+  animation: loaderEdgeDraw 1s cubic-bezier(0.16, 1, 0.3, 1) 0.75s forwards;
+  opacity: 0;
+}
+
+.loader-wave-bar {
+  transform-origin: center 80px;
+  animation: loaderWavePulse 0.7s ease-in-out infinite;
+}
+
+.loader-progress-bar {
+  animation: loaderProgressFill 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
