@@ -1,22 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Handle, Position, NodeProps } from '@xyflow/react';
-import {
-  Server,
-  Database,
-  User,
-  GitBranch,
-  CreditCard,
-  ShieldCheck,
-  Bell,
-  Truck,
-  Zap,
-  Layers,
-  StickyNote,
-  Box,
-  ShoppingCart,
-  Tag,
-  RefreshCw,
-} from 'lucide-react';
 import { FlowNodeData, NodeColor } from '../types/canvas';
 
 interface ColorPalette {
@@ -24,180 +7,100 @@ interface ColorPalette {
   bgLight: string;
   borderDark: string;
   borderLight: string;
-  accent: string;
-  badgeDark: string;
-  badgeLight: string;
   textDark: string;
   textLight: string;
   hex: string;
+  fillDarkHex: string;
+  fillLightHex: string;
 }
 
+// Professional, restrained architectural color system (Linear / Eraser.io / Figma style — zero neon)
 export const COLOR_PALETTES: Record<NodeColor, ColorPalette> = {
+  slate: {
+    bgDark: 'bg-[#18181b]',
+    bgLight: 'bg-white',
+    borderDark: 'border-zinc-700',
+    borderLight: 'border-zinc-300',
+    textDark: 'text-zinc-100',
+    textLight: 'text-zinc-900',
+    hex: '#52525b',
+    fillDarkHex: '#18181b',
+    fillLightHex: '#ffffff',
+  },
   violet: {
-    bgDark: 'bg-[#1e1b2e]',
-    bgLight: 'bg-violet-50',
-    borderDark: 'border-violet-400/80',
-    borderLight: 'border-violet-500',
-    accent: 'text-violet-400',
-    badgeDark: 'bg-violet-500/20 text-violet-200 border-violet-400/30',
-    badgeLight: 'bg-violet-100 text-violet-800 border-violet-300',
-    textDark: 'text-violet-50',
-    textLight: 'text-violet-950',
-    hex: '#8b5cf6',
+    bgDark: 'bg-[#18181c]',
+    bgLight: 'bg-white',
+    borderDark: 'border-zinc-600',
+    borderLight: 'border-zinc-300',
+    textDark: 'text-zinc-100',
+    textLight: 'text-zinc-900',
+    hex: '#71717a',
+    fillDarkHex: '#18181c',
+    fillLightHex: '#ffffff',
   },
   blue: {
-    bgDark: 'bg-[#152232]',
-    bgLight: 'bg-sky-50',
-    borderDark: 'border-sky-400/80',
-    borderLight: 'border-sky-500',
-    accent: 'text-sky-400',
-    badgeDark: 'bg-sky-500/20 text-sky-200 border-sky-400/30',
-    badgeLight: 'bg-sky-100 text-sky-800 border-sky-300',
-    textDark: 'text-sky-50',
-    textLight: 'text-sky-950',
-    hex: '#0d99ff',
-  },
-  emerald: {
-    bgDark: 'bg-[#132822]',
-    bgLight: 'bg-emerald-50',
-    borderDark: 'border-emerald-400/80',
-    borderLight: 'border-emerald-500',
-    accent: 'text-emerald-400',
-    badgeDark: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30',
-    badgeLight: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-    textDark: 'text-emerald-50',
-    textLight: 'text-emerald-950',
-    hex: '#10b981',
-  },
-  amber: {
-    bgDark: 'bg-[#292014]',
-    bgLight: 'bg-amber-50',
-    borderDark: 'border-amber-400/80',
-    borderLight: 'border-amber-500',
-    accent: 'text-amber-400',
-    badgeDark: 'bg-amber-500/20 text-amber-200 border-amber-400/30',
-    badgeLight: 'bg-amber-100 text-amber-900 border-amber-300',
-    textDark: 'text-amber-50',
-    textLight: 'text-amber-950',
-    hex: '#f59e0b',
-  },
-  rose: {
-    bgDark: 'bg-[#2b161f]',
-    bgLight: 'bg-rose-50',
-    borderDark: 'border-rose-400/80',
-    borderLight: 'border-rose-500',
-    accent: 'text-rose-400',
-    badgeDark: 'bg-rose-500/20 text-rose-200 border-rose-400/30',
-    badgeLight: 'bg-rose-100 text-rose-900 border-rose-300',
-    textDark: 'text-rose-50',
-    textLight: 'text-rose-950',
-    hex: '#f43f5e',
-  },
-  cyan: {
-    bgDark: 'bg-[#13262e]',
-    bgLight: 'bg-cyan-50',
-    borderDark: 'border-cyan-400/80',
-    borderLight: 'border-cyan-500',
-    accent: 'text-cyan-400',
-    badgeDark: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/30',
-    badgeLight: 'bg-cyan-100 text-cyan-900 border-cyan-300',
-    textDark: 'text-cyan-50',
-    textLight: 'text-cyan-950',
-    hex: '#06b6d4',
-  },
-  slate: {
-    bgDark: 'bg-[#1c1f26]',
-    bgLight: 'bg-white',
-    borderDark: 'border-slate-500/80',
-    borderLight: 'border-slate-400',
-    accent: 'text-slate-400',
-    badgeDark: 'bg-slate-700/50 text-slate-200 border-slate-500/30',
-    badgeLight: 'bg-slate-100 text-slate-800 border-slate-300',
+    bgDark: 'bg-[#161b22]',
+    bgLight: 'bg-slate-50',
+    borderDark: 'border-slate-600',
+    borderLight: 'border-slate-300',
     textDark: 'text-slate-100',
     textLight: 'text-slate-900',
-    hex: '#64748b',
+    hex: '#475569',
+    fillDarkHex: '#161b22',
+    fillLightHex: '#f8fafc',
+  },
+  emerald: {
+    bgDark: 'bg-[#151c19]',
+    bgLight: 'bg-stone-50',
+    borderDark: 'border-emerald-800/80',
+    borderLight: 'border-emerald-700/40',
+    textDark: 'text-zinc-100',
+    textLight: 'text-zinc-900',
+    hex: '#2f6f55',
+    fillDarkHex: '#151c19',
+    fillLightHex: '#f5f5f4',
+  },
+  amber: {
+    bgDark: 'bg-[#1f1b16]',
+    bgLight: 'bg-amber-50/60',
+    borderDark: 'border-amber-700/70',
+    borderLight: 'border-amber-600/50',
+    textDark: 'text-zinc-100',
+    textLight: 'text-zinc-900',
+    hex: '#b45309',
+    fillDarkHex: '#1f1b16',
+    fillLightHex: '#fffbeb',
+  },
+  rose: {
+    bgDark: 'bg-[#21171a]',
+    bgLight: 'bg-rose-50/50',
+    borderDark: 'border-rose-800/70',
+    borderLight: 'border-rose-400',
+    textDark: 'text-zinc-100',
+    textLight: 'text-zinc-900',
+    hex: '#9f1239',
+    fillDarkHex: '#21171a',
+    fillLightHex: '#fff1f2',
+  },
+  cyan: {
+    bgDark: 'bg-[#161c20]',
+    bgLight: 'bg-slate-50',
+    borderDark: 'border-cyan-800/70',
+    borderLight: 'border-slate-300',
+    textDark: 'text-zinc-100',
+    textLight: 'text-zinc-900',
+    hex: '#336b78',
+    fillDarkHex: '#161c20',
+    fillLightHex: '#f8fafc',
   },
 };
-
-function getSemanticIcon(label: string, shape: string) {
-  const lower = label.toLowerCase();
-  if (
-    shape === 'database' ||
-    lower.includes('redis') ||
-    lower.includes('db') ||
-    lower.includes('postgres') ||
-    lower.includes('cache') ||
-    lower.includes('mongo') ||
-    lower.includes('storage') ||
-    lower.includes('sql')
-  ) {
-    return Database;
-  }
-  if (
-    shape === 'decision' ||
-    lower.includes('check') ||
-    lower.includes('valid') ||
-    lower.includes('?') ||
-    lower.includes('otp')
-  ) {
-    return GitBranch;
-  }
-  if (
-    shape === 'actor' ||
-    lower.includes('user') ||
-    lower.includes('client') ||
-    lower.includes('customer')
-  ) {
-    return User;
-  }
-  if (shape === 'sticky') return StickyNote;
-  if (shape === 'group') return Layers;
-  if (
-    lower.includes('pay') ||
-    lower.includes('stripe') ||
-    lower.includes('razorpay') ||
-    lower.includes('refund') ||
-    lower.includes('billing')
-  ) {
-    return CreditCard;
-  }
-  if (
-    lower.includes('auth') ||
-    lower.includes('jwt') ||
-    lower.includes('token') ||
-    lower.includes('login') ||
-    lower.includes('signup')
-  ) {
-    return ShieldCheck;
-  }
-  if (lower.includes('notif') || lower.includes('email') || lower.includes('sms')) {
-    return Bell;
-  }
-  if (lower.includes('deliver') || lower.includes('ship')) {
-    return Truck;
-  }
-  if (lower.includes('order') || lower.includes('cart') || lower.includes('checkout')) {
-    return ShoppingCart;
-  }
-  if (lower.includes('coupon') || lower.includes('discount')) {
-    return Tag;
-  }
-  if (lower.includes('retry') || lower.includes('queue') || lower.includes('kafka')) {
-    return RefreshCw;
-  }
-  if (lower.includes('api') || lower.includes('gateway')) {
-    return Zap;
-  }
-  return Server;
-}
 
 export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const nodeData = data as unknown as FlowNodeData;
   const {
     label,
     shape = 'process',
-    color = 'violet',
-    styleMode = 'figma',
+    color = 'slate',
     themeMode = 'dark',
     isHovered = false,
     groupWidth = 440,
@@ -212,10 +115,8 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     setDraftLabel(label);
   }, [label]);
 
-  const palette = COLOR_PALETTES[color] || COLOR_PALETTES.violet;
+  const palette = COLOR_PALETTES[color] || COLOR_PALETTES.slate;
   const isDark = themeMode === 'dark';
-  const isSketch = styleMode === 'excalidraw';
-  const IconComp = getSemanticIcon(label, shape);
 
   const commitEdit = () => {
     setIsEditing(false);
@@ -226,23 +127,23 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     }
   };
 
-  // Minimal Figma selection corners
+  // Crisp CAD / Figma selection corners
   const renderSelectionCorners = () => {
     if (!selected) return null;
     return (
       <>
-        <span className="pointer-events-none absolute -top-1.5 -left-1.5 h-2.5 w-2.5 border-2 border-[#0d99ff] bg-white z-30" />
-        <span className="pointer-events-none absolute -top-1.5 -right-1.5 h-2.5 w-2.5 border-2 border-[#0d99ff] bg-white z-30" />
-        <span className="pointer-events-none absolute -bottom-1.5 -left-1.5 h-2.5 w-2.5 border-2 border-[#0d99ff] bg-white z-30" />
-        <span className="pointer-events-none absolute -bottom-1.5 -right-1.5 h-2.5 w-2.5 border-2 border-[#0d99ff] bg-white z-30" />
+        <span className="pointer-events-none absolute -top-1 -left-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
+        <span className="pointer-events-none absolute -top-1 -right-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
+        <span className="pointer-events-none absolute -bottom-1 -left-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
+        <span className="pointer-events-none absolute -bottom-1 -right-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
       </>
     );
   };
 
   const renderHandles = () => (
     <>
-      <Handle type="target" position={Position.Left} className="!opacity-60 hover:!opacity-100" />
-      <Handle type="source" position={Position.Right} className="!opacity-60 hover:!opacity-100" />
+      <Handle type="target" position={Position.Left} className="!opacity-50 hover:!opacity-100" />
+      <Handle type="source" position={Position.Right} className="!opacity-50 hover:!opacity-100" />
       <Handle type="target" id="top-target" position={Position.Top} className="!opacity-30 hover:!opacity-100" />
       <Handle type="source" id="bottom-source" position={Position.Bottom} className="!opacity-30 hover:!opacity-100" />
     </>
@@ -263,66 +164,58 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               setIsEditing(false);
             }
           }}
-          className="w-full rounded bg-black/30 px-1.5 py-0.5 text-center text-sm font-medium text-white outline-none ring-2 ring-[#0d99ff]"
+          className="w-full rounded bg-black/30 px-1.5 py-0.5 text-center text-[13px] font-medium text-white outline-none ring-1 ring-[#3b82f6]"
         />
       );
     }
     return (
       <div
-        className={`font-medium leading-snug tracking-tight ${
-          isSketch ? 'text-[15px]' : 'text-[13.5px]'
-        } ${isDark ? palette.textDark : palette.textLight}`}
+        className={`text-center text-[13px] font-medium leading-snug tracking-tight ${
+          isDark ? palette.textDark : palette.textLight
+        }`}
       >
         {label}
       </div>
     );
   };
 
-  // 1. GROUP FRAME
+  // 1. GROUP FRAME (Architectural Section Boundary)
   if (shape === 'group') {
     return (
       <div
         onDoubleClick={() => setIsEditing(true)}
         style={{ width: groupWidth, height: groupHeight }}
-        className={`relative transition-all ${
-          isSketch ? 'excalidraw-sketch-box excalidraw-hachure' : 'rounded-2xl'
-        } border-2 border-dashed ${
-          isDark ? palette.borderDark : palette.borderLight
-        } ${
-          isDark ? 'bg-violet-950/10' : 'bg-violet-100/20'
-        } ${selected ? 'ring-2 ring-[#0d99ff]' : ''}`}
+        className={`relative rounded-lg border border-dashed transition-all ${
+          isDark ? 'border-zinc-700 bg-zinc-900/20' : 'border-zinc-300 bg-zinc-100/40'
+        } ${selected ? 'ring-1 ring-[#3b82f6]' : ''}`}
       >
         <div
-          className={`absolute -top-6 left-2 flex items-center gap-1.5 rounded-t-md border border-b-0 px-2 py-0.5 text-[11px] font-medium ${
+          className={`absolute -top-6 left-2 rounded-t border border-b-0 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${
             isDark
-              ? `${palette.bgDark} ${palette.borderDark} ${palette.textDark}`
-              : `${palette.bgLight} ${palette.borderLight} ${palette.textLight}`
+              ? 'border-zinc-700 bg-[#18181b] text-zinc-400'
+              : 'border-zinc-300 bg-white text-zinc-600'
           }`}
         >
-          <Box className="h-3 w-3 opacity-75" />
-          <span>{label}</span>
+          {label}
         </div>
         {renderSelectionCorners()}
       </div>
     );
   }
 
-  // 2. STICKY NOTE
+  // 2. STICKY NOTE (Clean Annotation Card)
   if (shape === 'sticky') {
     return (
       <div
         onDoubleClick={() => setIsEditing(true)}
-        className={`relative w-[185px] min-h-[115px] p-3.5 flex flex-col justify-center ${
-          isSketch ? 'excalidraw-sketch-box' : 'rounded-lg shadow-md'
-        } border ${
+        className={`relative w-[180px] min-h-[96px] p-3 flex flex-col justify-center rounded-md border shadow-sm ${
           isDark
-            ? 'bg-amber-300 text-amber-950 border-amber-400'
-            : 'bg-amber-200 text-amber-950 border-amber-400'
-        } ${selected ? 'ring-2 ring-[#0d99ff]' : ''}`}
-        style={{ fontFamily: 'var(--font-sketch)' }}
+            ? 'bg-[#231f17] text-amber-100/90 border-amber-800/50'
+            : 'bg-amber-50 text-stone-800 border-amber-300'
+        } ${selected ? 'ring-1 ring-[#3b82f6]' : ''}`}
       >
         {renderSelectionCorners()}
-        <div className="text-[15px] font-bold leading-snug text-center">
+        <div className="text-[12.5px] leading-relaxed text-center">
           {isEditing ? (
             <input
               autoFocus
@@ -330,7 +223,7 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               onChange={(e) => setDraftLabel(e.target.value)}
               onBlur={commitEdit}
               onKeyDown={(e) => e.key === 'Enter' && commitEdit()}
-              className="w-full bg-white/50 px-1 rounded text-amber-950 outline-none"
+              className="w-full bg-black/20 px-1 rounded outline-none"
             />
           ) : (
             label
@@ -341,28 +234,27 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     );
   }
 
-  // 3. DECISION DIAMOND
+  // 3. DECISION DIAMOND (Clean Geometric Rhombus — No Icons)
   if (shape === 'decision') {
     return (
       <div
         onDoubleClick={() => setIsEditing(true)}
-        className="relative flex h-[108px] w-[158px] items-center justify-center"
+        className="relative flex h-[104px] w-[166px] items-center justify-center"
       >
         {renderSelectionCorners()}
         <svg
-          viewBox="0 0 158 108"
-          className="absolute inset-0 h-full w-full drop-shadow-sm overflow-visible"
+          viewBox="0 0 166 104"
+          className="absolute inset-0 h-full w-full overflow-visible"
         >
           <polygon
-            points="79,4 154,54 79,104 4,54"
-            fill={isDark ? '#1e1b2e' : '#fffbeb'}
-            stroke={selected ? '#0d99ff' : palette.hex}
-            strokeWidth={selected ? '2.8' : '2'}
-            strokeDasharray={isSketch ? '6 2' : undefined}
+            points="83,3 163,52 83,101 3,52"
+            fill={isDark ? palette.fillDarkHex : palette.fillLightHex}
+            stroke={selected ? '#3b82f6' : palette.hex}
+            strokeWidth={selected ? '2' : '1.5'}
             strokeLinejoin="round"
           />
         </svg>
-        <div className="relative z-10 flex max-w-[110px] flex-col items-center text-center px-2">
+        <div className="relative z-10 flex max-w-[112px] flex-col items-center text-center px-2">
           {renderLabelContent()}
         </div>
         {renderHandles()}
@@ -370,65 +262,52 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     );
   }
 
-  // 4. DATABASE CYLINDER
+  // 4. DATABASE CYLINDER (Clean Technical Cylinder — No Icon Clutter)
   if (shape === 'database') {
     return (
       <div
         onDoubleClick={() => setIsEditing(true)}
-        className={`relative w-[180px] min-h-[76px] pt-5 pb-3 px-3.5 transition-all ${
-          isSketch ? 'excalidraw-sketch-box excalidraw-hachure' : 'rounded-b-xl rounded-t-lg shadow-md'
-        } border-2 ${
+        className={`relative w-[176px] min-h-[68px] pt-4 pb-2.5 px-3.5 rounded-b-lg rounded-t-md border transition-all ${
           isDark ? `${palette.bgDark} ${palette.borderDark}` : `${palette.bgLight} ${palette.borderLight}`
-        } ${selected ? 'ring-2 ring-[#0d99ff]' : isHovered ? 'border-[#0d99ff]' : ''}`}
+        } ${selected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : isHovered ? 'border-zinc-500' : ''}`}
       >
         {renderSelectionCorners()}
         <div
-          className={`-mt-5 -mx-3.5 mb-2 h-4 rounded-[100%] border-b-2 flex items-center justify-center ${
-            isDark ? `${palette.borderDark} bg-white/5` : `${palette.borderLight} bg-black/5`
+          className={`-mt-4 -mx-3.5 mb-2 h-3.5 rounded-[100%] border-b ${
+            isDark ? `${palette.borderDark} bg-white/[0.03]` : `${palette.borderLight} bg-black/[0.03]`
           }`}
         />
-        <div className="flex items-center gap-2.5">
-          <Database className={`h-4 w-4 shrink-0 ${palette.accent}`} />
-          <div className="min-w-0 flex-1">{renderLabelContent()}</div>
-        </div>
+        <div className="flex items-center justify-center">{renderLabelContent()}</div>
         {renderHandles()}
       </div>
     );
   }
 
-  // 5. ACTOR PILL
+  // 5. TERMINAL / START-END PILL (Clean Stadium Pill — No Icons)
   if (shape === 'actor') {
     return (
       <div
         onDoubleClick={() => setIsEditing(true)}
-        className={`relative w-[180px] min-h-[62px] px-4 py-2.5 flex items-center gap-2.5 transition-all ${
-          isSketch ? 'excalidraw-sketch-box excalidraw-hachure' : 'rounded-full shadow-md'
-        } border-2 ${
+        className={`relative w-[168px] min-h-[50px] px-4 py-2 flex items-center justify-center rounded-full border transition-all ${
           isDark ? `${palette.bgDark} ${palette.borderDark}` : `${palette.bgLight} ${palette.borderLight}`
-        } ${selected ? 'ring-2 ring-[#0d99ff]' : isHovered ? 'border-[#0d99ff]' : ''}`}
+        } ${selected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : isHovered ? 'border-zinc-500' : ''}`}
       >
         {renderSelectionCorners()}
-        <IconComp className={`h-4 w-4 shrink-0 ${palette.accent}`} />
         <div className="min-w-0 flex-1">{renderLabelContent()}</div>
         {renderHandles()}
       </div>
     );
   }
 
-  // 6. DEFAULT PROCESS BOX
+  // 6. DEFAULT PROCESS RECTANGLE (Clean Technical Box — No Icons)
   return (
     <div
       onDoubleClick={() => setIsEditing(true)}
-      className={`relative w-[190px] min-h-[64px] px-3.5 py-2.5 flex items-center gap-2.5 transition-all ${
-        isSketch
-          ? 'excalidraw-sketch-box excalidraw-hachure'
-          : 'figma-vector-box rounded-xl shadow-md'
-      } border-2 ${
+      className={`figma-vector-box relative w-[184px] min-h-[54px] px-3.5 py-2.5 flex items-center justify-center rounded-lg border shadow-sm ${
         isDark ? `${palette.bgDark} ${palette.borderDark}` : `${palette.bgLight} ${palette.borderLight}`
-      } ${selected ? 'ring-2 ring-[#0d99ff]' : isHovered ? 'border-[#0d99ff]' : ''}`}
+      } ${selected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : isHovered ? 'border-zinc-500' : ''}`}
     >
       {renderSelectionCorners()}
-      <IconComp className={`h-4 w-4 shrink-0 ${palette.accent}`} />
       <div className="min-w-0 flex-1">{renderLabelContent()}</div>
       {renderHandles()}
     </div>

@@ -17,27 +17,19 @@ import {
   MicOff,
   MousePointer,
   Square,
-  GitBranch,
+  Diamond,
   Database,
-  User,
+  CircleDot,
   StickyNote,
-  LayoutGrid,
   ArrowRight,
   ArrowDown,
   Undo2,
   Trash2,
-  Code2,
-  Download,
   Sun,
   Moon,
   Check,
   Copy,
-  KeyRound,
   Send,
-  Globe,
-  Workflow,
-  MessageSquareText,
-  Sparkles,
   Volume2,
 } from 'lucide-react';
 import {
@@ -150,31 +142,31 @@ const CanvasWorkspace: React.FC = () => {
   const decoratedEdges = useMemo(() => {
     return edges.map((e) => {
       const isHovered = e.id === hoveredEdgeId;
-      const baseStroke = (e.style?.stroke as string) || '#8b5cf6';
+      const baseStroke = (e.style?.stroke as string) || '#71717a';
       return {
         ...e,
         type: 'smoothstep',
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          color: isHovered ? '#0d99ff' : baseStroke,
-          width: 18,
-          height: 18,
+          color: isHovered ? '#3b82f6' : baseStroke,
+          width: 16,
+          height: 16,
         },
         labelStyle: {
-          fill: themeMode === 'dark' ? '#f8fafc' : '#0f172a',
-          fontWeight: 600,
+          fill: themeMode === 'dark' ? '#e4e4e7' : '#18181b',
+          fontWeight: 500,
           fontSize: 11,
         },
         labelBgStyle: {
-          fill: themeMode === 'dark' ? '#1e1b2e' : '#f1f5f9',
-          fillOpacity: 0.92,
+          fill: themeMode === 'dark' ? '#18181b' : '#f4f4f5',
+          fillOpacity: 0.95,
         },
         labelBgPadding: [6, 3] as [number, number],
-        labelBgBorderRadius: 6,
+        labelBgBorderRadius: 4,
         style: {
           ...e.style,
-          stroke: isHovered ? '#0d99ff' : baseStroke,
-          strokeWidth: isHovered ? 3.2 : (e.style?.strokeWidth as number) || 2,
+          stroke: isHovered ? '#3b82f6' : baseStroke,
+          strokeWidth: isHovered ? 2.2 : 1.5,
         },
       };
     });
@@ -200,18 +192,18 @@ const CanvasWorkspace: React.FC = () => {
       if (edge) {
         const src = nodes.find((n) => n.id === edge.source)?.data.label || '';
         const tgt = nodes.find((n) => n.id === edge.target)?.data.label || '';
-        return `Arrow: ${src} → ${tgt}`;
+        return `Edge: ${src} → ${tgt}`;
       }
     }
     if (selectedNodes.length === 1) {
       return `Selected: ${selectedNodes[0].data.label}`;
     }
     if (selectedNodes.length > 1) {
-      return `${selectedNodes.length} Nodes Selected`;
+      return `${selectedNodes.length} Selected`;
     }
     if (hoveredNodeId) {
       const hovered = nodes.find((n) => n.id === hoveredNodeId);
-      if (hovered) return `Target: ${hovered.data.label}`;
+      if (hovered) return `Hover: ${hovered.data.label}`;
     }
     return null;
   }, [hoveredEdgeId, selectedNodes, hoveredNodeId, nodes, edges]);
@@ -270,13 +262,13 @@ const CanvasWorkspace: React.FC = () => {
               id: newNode.id,
               type: 'custom',
               position: newNode.position || {
-                x: basePos.x + idx * 230,
+                x: basePos.x + idx * 220,
                 y: basePos.y,
               },
               data: {
                 label: newNode.label,
                 shape: newNode.shape,
-                color: newNode.color,
+                color: newNode.color || 'slate',
               },
             });
           });
@@ -284,17 +276,17 @@ const CanvasWorkspace: React.FC = () => {
 
         if (mutation.addEdges?.length) {
           mutation.addEdges.forEach((edgeSpec, idx) => {
-            const strokeHex = edgeSpec.color ? EDGE_COLORS[edgeSpec.color] : '#8b5cf6';
+            const strokeHex = edgeSpec.color ? EDGE_COLORS[edgeSpec.color] : '#71717a';
             nextEdges.push({
               id: `e_${Date.now()}_${idx}`,
               source: edgeSpec.source,
               target: edgeSpec.target,
               label: edgeSpec.label,
-              animated: edgeSpec.animated ?? true,
+              animated: false,
               style: {
                 stroke: strokeHex,
-                strokeWidth: 2,
-                ...(edgeSpec.dashed ? { strokeDasharray: '6 4' } : {}),
+                strokeWidth: 1.5,
+                ...(edgeSpec.dashed ? { strokeDasharray: '5 4' } : {}),
               },
             });
           });
@@ -312,8 +304,8 @@ const CanvasWorkspace: React.FC = () => {
           if (memberNodes.length > 0) {
             const minX = Math.min(...memberNodes.map((n) => n.position.x));
             const minY = Math.min(...memberNodes.map((n) => n.position.y));
-            const maxX = Math.max(...memberNodes.map((n) => n.position.x + 200));
-            const maxY = Math.max(...memberNodes.map((n) => n.position.y + 85));
+            const maxX = Math.max(...memberNodes.map((n) => n.position.x + 195));
+            const maxY = Math.max(...memberNodes.map((n) => n.position.y + 80));
             const pad = 32;
 
             const groupNode: FlowNode = {
@@ -325,9 +317,9 @@ const CanvasWorkspace: React.FC = () => {
               data: {
                 label,
                 shape: 'group',
-                color,
-                groupWidth: Math.max(280, maxX - minX + pad * 2),
-                groupHeight: Math.max(150, maxY - minY + pad * 2 + 10),
+                color: color || 'slate',
+                groupWidth: Math.max(260, maxX - minX + pad * 2),
+                groupHeight: Math.max(140, maxY - minY + pad * 2 + 10),
               },
             };
             nextNodes = [groupNode, ...nextNodes];
@@ -344,7 +336,6 @@ const CanvasWorkspace: React.FC = () => {
 
       setStatusMessage(mutation.summary);
 
-      // Save AI Explanation into the AI Side Panel
       if (mutation.explanation || mutation.summary) {
         const newItem: AiResponseItem = {
           id: `ai_${Date.now()}`,
@@ -353,12 +344,11 @@ const CanvasWorkspace: React.FC = () => {
             minute: '2-digit',
           }),
           prompt: spokenPrompt,
-          summary: mutation.summary || 'Diagram Explanation',
+          summary: mutation.summary || 'Explanation',
           explanation: mutation.explanation || mutation.summary,
         };
         setAiResponses((prev) => [newItem, ...prev]);
 
-        // Auto-open the AI panel if user explicitly asked an explanation/question or if there were no graph changes
         const lowerPrompt = spokenPrompt.toLowerCase();
         const isExplanationQuery =
           !hasGraphChanges ||
@@ -398,7 +388,7 @@ const CanvasWorkspace: React.FC = () => {
       if (!text || isProcessingVoice) return;
 
       setIsProcessingVoice(true);
-      setStatusMessage('AI is thinking...');
+      setStatusMessage('Processing...');
       try {
         const { mutation } = await executeSpatialVoiceCommand(
           text,
@@ -410,7 +400,7 @@ const CanvasWorkspace: React.FC = () => {
         applyGraphMutation(mutation, text);
         if (!overrideText) setVoiceInput('');
       } catch (err: any) {
-        setStatusMessage(`AI Error: ${err?.message || 'Failed to process command'}`);
+        setStatusMessage(`Error: ${err?.message || 'Request failed'}`);
       } finally {
         setIsProcessingVoice(false);
       }
@@ -535,8 +525,8 @@ const CanvasWorkspace: React.FC = () => {
         addEdge(
           {
             ...connection,
-            animated: true,
-            style: { stroke: '#8b5cf6', strokeWidth: 2 },
+            animated: false,
+            style: { stroke: '#71717a', strokeWidth: 1.5 },
           },
           eds
         )
@@ -559,85 +549,85 @@ const CanvasWorkspace: React.FC = () => {
   return (
     <div
       className={`relative h-screen w-screen overflow-hidden ${
-        isDark ? 'bg-[#121216] text-slate-100' : 'theme-light bg-[#f8fafc] text-slate-900'
+        isDark ? 'bg-[#0e0e10] text-zinc-100' : 'theme-light bg-[#f7f7f5] text-zinc-900'
       }`}
     >
-      {/* MINIMAL TOP BAR */}
+      {/* MINIMAL ARCHITECTURAL TOP BAR */}
       <header className="pointer-events-none absolute top-3.5 left-4 right-4 z-30 flex items-center justify-between">
-        {/* Top-Left: Clean App Brand */}
+        {/* Top-Left: Clean Wordmark */}
         <div
-          className={`pointer-events-auto flex items-center gap-2 rounded-xl border px-3 py-1.5 shadow-lg backdrop-blur-md ${
-            isDark ? 'border-white/10 bg-[#1a1a22]/90' : 'border-slate-200 bg-white/95'
+          className={`pointer-events-auto flex items-center gap-2 rounded-lg border px-3 py-1.5 shadow-sm ${
+            isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
           }`}
         >
-          <Workflow className="h-4 w-4 text-violet-400" />
+          <span className="h-2 w-2 rounded-full bg-zinc-300" />
           <span className="text-xs font-semibold tracking-tight">FlowVoice</span>
         </div>
 
-        {/* Top-Center: Clean Canvas Tool Dock */}
+        {/* Top-Center: Geometric Shape & Layout Dock */}
         <div
-          className={`pointer-events-auto flex items-center gap-0.5 rounded-xl border px-2 py-1 shadow-lg backdrop-blur-md ${
-            isDark ? 'border-white/10 bg-[#1a1a22]/90' : 'border-slate-200 bg-white/95'
+          className={`pointer-events-auto flex items-center gap-0.5 rounded-lg border px-1.5 py-1 shadow-sm ${
+            isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
           }`}
         >
           <span
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
-              isDark ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-900'
+            className={`flex items-center rounded-md px-2 py-1 text-xs ${
+              isDark ? 'bg-zinc-800 text-zinc-100' : 'bg-zinc-100 text-zinc-900'
             }`}
-            title="Select / Point & Speak"
+            title="Select"
           >
             <MousePointer className="h-3.5 w-3.5" />
           </span>
 
-          <div className={`mx-1 h-4 w-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+          <div className={`mx-1 h-4 w-px ${isDark ? 'bg-zinc-800' : 'bg-zinc-200'}`} />
 
           <button
-            onClick={() => handleQuickAddNode('process', 'Process', 'violet')}
-            className={`rounded-lg p-1.5 transition cursor-pointer ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            onClick={() => handleQuickAddNode('process', 'Process', 'slate')}
+            className={`rounded-md p-1.5 transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Rectangle / Process"
+            title="Rectangle"
           >
-            <Square className="h-4 w-4" />
+            <Square className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={() => handleQuickAddNode('decision', 'Condition?', 'amber')}
-            className={`rounded-lg p-1.5 transition cursor-pointer ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            className={`rounded-md p-1.5 transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Diamond / Decision"
+            title="Diamond"
           >
-            <GitBranch className="h-4 w-4" />
+            <Diamond className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={() => handleQuickAddNode('database', 'Database', 'cyan')}
-            className={`rounded-lg p-1.5 transition cursor-pointer ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            className={`rounded-md p-1.5 transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
             title="Database"
           >
-            <Database className="h-4 w-4" />
+            <Database className="h-3.5 w-3.5" />
           </button>
           <button
-            onClick={() => handleQuickAddNode('actor', 'User', 'emerald')}
-            className={`rounded-lg p-1.5 transition cursor-pointer ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            onClick={() => handleQuickAddNode('actor', 'Terminal', 'emerald')}
+            className={`rounded-md p-1.5 transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="User / Actor"
+            title="Terminal / Start-End"
           >
-            <User className="h-4 w-4" />
+            <CircleDot className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={() => handleQuickAddNode('sticky', 'Note', 'amber')}
-            className={`rounded-lg p-1.5 transition cursor-pointer ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            className={`rounded-md p-1.5 transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Sticky Note"
+            title="Note"
           >
-            <StickyNote className="h-4 w-4" />
+            <StickyNote className="h-3.5 w-3.5" />
           </button>
 
-          <div className={`mx-1 h-4 w-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+          <div className={`mx-1 h-4 w-px ${isDark ? 'bg-zinc-800' : 'bg-zinc-200'}`} />
 
           <button
             onClick={() => {
@@ -645,12 +635,12 @@ const CanvasWorkspace: React.FC = () => {
               setNodes((nds) => applyAutoLayout(nds, edges, 'LR'));
               setTimeout(() => fitView({ padding: 0.28, duration: 360 }), 50);
             }}
-            className={`flex items-center gap-0.5 rounded-lg p-1.5 transition cursor-pointer ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            className={`flex items-center gap-0.5 rounded-md px-1.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Auto-Layout Horizontal"
+            title="Horizontal Layout"
           >
-            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>LR</span>
             <ArrowRight className="h-3 w-3" />
           </button>
           <button
@@ -659,26 +649,26 @@ const CanvasWorkspace: React.FC = () => {
               setNodes((nds) => applyAutoLayout(nds, edges, 'TB'));
               setTimeout(() => fitView({ padding: 0.28, duration: 360 }), 50);
             }}
-            className={`flex items-center gap-0.5 rounded-lg p-1.5 transition cursor-pointer ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            className={`flex items-center gap-0.5 rounded-md px-1.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Auto-Layout Vertical"
+            title="Vertical Layout"
           >
-            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>TB</span>
             <ArrowDown className="h-3 w-3" />
           </button>
 
-          <div className={`mx-1 h-4 w-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+          <div className={`mx-1 h-4 w-px ${isDark ? 'bg-zinc-800' : 'bg-zinc-200'}`} />
 
           <button
             onClick={handleUndo}
             disabled={history.length === 0}
-            className={`rounded-lg p-1.5 transition cursor-pointer disabled:opacity-30 ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            className={`rounded-md p-1.5 transition cursor-pointer disabled:opacity-30 ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
             title="Undo (Ctrl+Z)"
           >
-            <Undo2 className="h-4 w-4" />
+            <Undo2 className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={() => {
@@ -686,19 +676,19 @@ const CanvasWorkspace: React.FC = () => {
               setNodes([]);
               setEdges([]);
             }}
-            className={`rounded-lg p-1.5 transition cursor-pointer ${
-              isDark ? 'hover:bg-rose-500/20 text-rose-400' : 'hover:bg-rose-50 text-rose-600'
+            className={`rounded-md p-1.5 transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200' : 'hover:bg-zinc-100 text-zinc-600'
             }`}
             title="Clear Canvas"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Top-Right: AI Explain Panel Toggle, AI Key, Export, Theme */}
+        {/* Top-Right: Explanation Panel, API Key, Export, Theme */}
         <div
-          className={`pointer-events-auto flex items-center gap-1.5 rounded-xl border px-2 py-1 shadow-lg backdrop-blur-md ${
-            isDark ? 'border-white/10 bg-[#1a1a22]/90' : 'border-slate-200 bg-white/95'
+          className={`pointer-events-auto flex items-center gap-1 rounded-lg border px-1.5 py-1 shadow-sm ${
+            isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
           }`}
         >
           <button
@@ -706,97 +696,91 @@ const CanvasWorkspace: React.FC = () => {
               setShowAiPanel((prev) => !prev);
               setHasUnreadAi(false);
             }}
-            className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+            className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
               showAiPanel
-                ? 'bg-violet-600 text-white'
+                ? isDark
+                  ? 'bg-zinc-100 text-zinc-900'
+                  : 'bg-zinc-900 text-white'
                 : isDark
-                ? 'hover:bg-white/10 text-slate-300'
-                : 'hover:bg-slate-100 text-slate-700'
+                ? 'hover:bg-zinc-800 text-zinc-300'
+                : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Toggle AI Explanation & Q&A Side Panel"
           >
-            <MessageSquareText className="h-3.5 w-3.5" />
-            <span>AI Response</span>
-            {hasUnreadAi && (
-              <span className="h-2 w-2 rounded-full bg-violet-400 animate-ping" />
-            )}
+            <span>Notes</span>
+            {hasUnreadAi && <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />}
           </button>
 
           <button
             onClick={() => setShowApiModal(true)}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
-              apiKey
-                ? 'bg-emerald-500/15 text-emerald-400'
-                : isDark
-                ? 'hover:bg-white/10 text-slate-300'
-                : 'hover:bg-slate-100 text-slate-700'
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Connect Gemini / OpenAI / Groq API Key"
           >
             <span
-              className={`h-2 w-2 rounded-full ${
-                apiKey ? 'bg-emerald-400' : 'bg-amber-400'
+              className={`h-1.5 w-1.5 rounded-full ${
+                apiKey ? 'bg-emerald-500' : 'bg-amber-500'
               }`}
             />
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>{apiKey ? 'AI Connected' : 'AI Key'}</span>
+            <span>{apiKey ? 'API Key' : 'Set Key'}</span>
           </button>
 
           <button
             onClick={() => setShowCodeModal(true)}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition cursor-pointer ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            className={`rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Export Mermaid / JSON"
           >
-            <Code2 className="h-3.5 w-3.5" />
-            <span>Export</span>
+            Export
           </button>
 
           <button
             onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
-            className={`rounded-lg p-1.5 transition cursor-pointer ${
-              isDark ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+            className={`rounded-md p-1.5 transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-400' : 'hover:bg-zinc-100 text-zinc-600'
             }`}
             title="Toggle Theme"
           >
-            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
         </div>
       </header>
 
-      {/* COLLAPSIBLE AI EXPLANATION & Q&A SIDE PANEL */}
+      {/* COLLAPSIBLE EXPLANATION & Q&A SIDE PANEL (Clean Editorial Typography) */}
       {showAiPanel && (
         <aside
-          className={`absolute top-16 right-4 z-30 flex max-h-[76vh] w-88 flex-col rounded-2xl border shadow-2xl backdrop-blur-xl transition-all ${
-            isDark ? 'border-white/10 bg-[#181822]/95' : 'border-slate-200 bg-white/95'
+          className={`absolute top-14 right-4 z-30 flex max-h-[78vh] w-84 flex-col rounded-xl border shadow-xl ${
+            isDark ? 'border-zinc-800 bg-[#141417]' : 'border-zinc-200 bg-white'
           }`}
         >
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-violet-400" />
-              <span className="text-xs font-semibold">AI Diagram Explanation</span>
-            </div>
+          <div
+            className={`flex items-center justify-between border-b px-4 py-2.5 ${
+              isDark ? 'border-zinc-800' : 'border-zinc-200'
+            }`}
+          >
+            <span className="text-xs font-semibold tracking-tight">Diagram Explanation</span>
             <div className="flex items-center gap-2">
               {nodes.length > 0 && (
                 <button
                   onClick={() =>
                     handleRunCommand(
                       selectedNodes.length === 1
-                        ? `Explain what the "${selectedNodes[0].data.label}" step does in this diagram in simple Hinglish`
-                        : 'Bhai is poore diagram ka step-by-step logic simple Hinglish mein explain kar de'
+                        ? `Explain what the "${selectedNodes[0].data.label}" step does in this diagram`
+                        : 'Explain the step-by-step logic of this diagram'
                     )
                   }
                   disabled={isProcessingVoice}
-                  className="flex items-center gap-1 rounded-lg bg-violet-600/20 hover:bg-violet-600 px-2 py-1 text-[11px] font-semibold text-violet-300 hover:text-white transition cursor-pointer"
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                    isDark
+                      ? 'border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
+                      : 'border-zinc-300 bg-zinc-100 hover:bg-zinc-200 text-zinc-800'
+                  }`}
                 >
-                  <Sparkles className="h-3 w-3" />
-                  <span>{selectedNodes.length === 1 ? 'Explain Node' : 'Explain Diagram'}</span>
+                  {selectedNodes.length === 1 ? 'Explain Node' : 'Explain All'}
                 </button>
               )}
               <button
                 onClick={() => setShowAiPanel(false)}
-                className="text-xs opacity-60 hover:opacity-100 cursor-pointer px-1"
+                className="text-xs opacity-50 hover:opacity-100 cursor-pointer px-1"
               >
                 ✕
               </button>
@@ -805,47 +789,38 @@ const CanvasWorkspace: React.FC = () => {
 
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
             {aiResponses.length === 0 ? (
-              <div className="py-8 text-center text-xs opacity-65 space-y-2">
-                <MessageSquareText className="mx-auto h-6 w-6 opacity-40" />
-                <p>
-                  Ask anything about your diagram by voice or text (e.g.,{' '}
-                  <span className="font-mono text-violet-400">
-                    "bhai ye diagram explain krde"
-                  </span>
-                  ), or click <strong>Explain Diagram</strong> above.
-                </p>
+              <div className="py-8 text-center text-xs text-zinc-500">
+                Ask a question in the command bar below (e.g. "explain this diagram") or click Explain All.
               </div>
             ) : (
               aiResponses.map((item) => (
                 <div
                   key={item.id}
-                  className={`rounded-xl border p-3 text-xs space-y-2 ${
-                    isDark
-                      ? 'border-white/10 bg-white/[0.03]'
-                      : 'border-slate-200 bg-slate-50'
+                  className={`rounded-lg border p-3 text-xs space-y-2 ${
+                    isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-zinc-50'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono text-[11px] text-violet-400">
-                      🎙️ "{item.prompt}"
+                  <div className="flex items-center justify-between gap-2 border-b border-zinc-800/60 pb-1.5">
+                    <span className="truncate font-mono text-[11px] text-zinc-400">
+                      {item.prompt}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         onClick={() => speakTextAloud(item.explanation)}
-                        className="rounded p-1 hover:bg-white/10 opacity-70 hover:opacity-100 cursor-pointer"
-                        title="Listen to explanation"
+                        className="rounded p-1 hover:bg-zinc-800 opacity-60 hover:opacity-100 cursor-pointer"
+                        title="Read aloud"
                       >
-                        <Volume2 className="h-3.5 w-3.5 text-sky-400" />
+                        <Volume2 className="h-3 w-3" />
                       </button>
-                      <span className="text-[10px] opacity-50">{item.timestamp}</span>
+                      <span className="font-mono text-[10px] text-zinc-500">{item.timestamp}</span>
                     </div>
                   </div>
 
-                  <div className="font-semibold text-emerald-400">{item.summary}</div>
+                  <div className="font-medium text-zinc-200">{item.summary}</div>
 
                   <div
                     className={`whitespace-pre-line leading-relaxed text-[12px] ${
-                      isDark ? 'text-slate-300' : 'text-slate-700'
+                      isDark ? 'text-zinc-400' : 'text-zinc-600'
                     }`}
                   >
                     {item.explanation}
@@ -857,33 +832,33 @@ const CanvasWorkspace: React.FC = () => {
         </aside>
       )}
 
-      {/* CONTEXTUAL FLOATING NODE INSPECTOR (Visible when 1+ nodes selected and AI panel closed) */}
+      {/* CONTEXTUAL FLOATING NODE INSPECTOR */}
       {selectedNodes.length > 0 && !showAiPanel && (
         <div
-          className={`absolute top-16 right-4 z-30 w-56 rounded-2xl border p-3 shadow-xl backdrop-blur-md ${
-            isDark ? 'border-white/10 bg-[#1a1a22]/95' : 'border-slate-200 bg-white/95'
+          className={`absolute top-14 right-4 z-30 w-52 rounded-xl border p-3 shadow-lg ${
+            isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
           }`}
         >
           {selectedNodes.length === 1 && (
             <div className="mb-2.5">
-              <label className="block text-[10px] font-semibold uppercase tracking-wider opacity-50 mb-1">
+              <label className="block text-[10px] font-medium uppercase tracking-wider text-zinc-500 mb-1">
                 Label
               </label>
               <input
                 value={selectedNodes[0].data.label}
                 onChange={(e) => handleNodeLabelChange(selectedNodes[0].id, e.target.value)}
-                className={`w-full rounded-lg border px-2.5 py-1 text-xs outline-none focus:border-[#0d99ff] ${
+                className={`w-full rounded-md border px-2 py-1 text-xs outline-none focus:border-blue-500 ${
                   isDark
-                    ? 'border-white/10 bg-black/40 text-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-900'
+                    ? 'border-zinc-700 bg-zinc-900 text-zinc-100'
+                    : 'border-zinc-300 bg-zinc-50 text-zinc-900'
                 }`}
               />
             </div>
           )}
 
           <div className="mb-2.5">
-            <label className="block text-[10px] font-semibold uppercase tracking-wider opacity-50 mb-1">
-              Shape
+            <label className="block text-[10px] font-medium uppercase tracking-wider text-zinc-500 mb-1">
+              Type
             </label>
             <div className="grid grid-cols-3 gap-1">
               {(
@@ -891,7 +866,7 @@ const CanvasWorkspace: React.FC = () => {
                   { id: 'process', label: 'Box' },
                   { id: 'decision', label: 'Diamond' },
                   { id: 'database', label: 'DB' },
-                  { id: 'actor', label: 'Actor' },
+                  { id: 'actor', label: 'Pill' },
                   { id: 'sticky', label: 'Note' },
                 ] as Array<{ id: NodeShape; label: string }>
               ).map((sh) => (
@@ -905,12 +880,14 @@ const CanvasWorkspace: React.FC = () => {
                       )
                     );
                   }}
-                  className={`rounded-md border px-1.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                  className={`rounded border px-1.5 py-1 text-[11px] font-medium transition cursor-pointer ${
                     selectedNodes[0]?.data.shape === sh.id
-                      ? 'border-[#0d99ff] bg-[#0d99ff]/20 text-[#0d99ff]'
+                      ? isDark
+                        ? 'border-zinc-400 bg-zinc-800 text-white'
+                        : 'border-zinc-900 bg-zinc-900 text-white'
                       : isDark
-                      ? 'border-white/10 hover:bg-white/5'
-                      : 'border-slate-200 hover:bg-slate-100'
+                      ? 'border-zinc-800 text-zinc-400 hover:bg-zinc-800'
+                      : 'border-zinc-200 text-zinc-600 hover:bg-zinc-100'
                   }`}
                 >
                   {sh.label}
@@ -920,8 +897,8 @@ const CanvasWorkspace: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-[10px] font-semibold uppercase tracking-wider opacity-50 mb-1.5">
-              Color
+            <label className="block text-[10px] font-medium uppercase tracking-wider text-zinc-500 mb-1.5">
+              Tone
             </label>
             <div className="flex items-center gap-1.5">
               {(Object.keys(COLOR_PALETTES) as NodeColor[]).map((cKey) => (
@@ -936,10 +913,10 @@ const CanvasWorkspace: React.FC = () => {
                     );
                   }}
                   style={{ backgroundColor: COLOR_PALETTES[cKey].hex }}
-                  className={`h-5 w-5 rounded-full border transition-transform hover:scale-110 cursor-pointer ${
+                  className={`h-4 w-4 rounded-full border transition-transform cursor-pointer ${
                     selectedNodes[0]?.data.color === cKey
-                      ? 'border-white ring-2 ring-[#0d99ff] scale-110'
-                      : 'border-transparent'
+                      ? 'border-white ring-1 ring-blue-500 scale-110'
+                      : 'border-transparent opacity-80 hover:opacity-100'
                   }`}
                 />
               ))}
@@ -976,36 +953,42 @@ const CanvasWorkspace: React.FC = () => {
           <Background
             variant={BackgroundVariant.Dots}
             gap={24}
-            size={1.5}
-            color={isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.18)'}
+            size={1.2}
+            color={isDark ? 'rgba(255,255,255,0.1)' : 'rgba(24,24,27,0.16)'}
           />
           <Controls
             position="bottom-left"
-            className={`!rounded-xl !border !shadow-md ${
+            className={`!rounded-lg !border !shadow-sm ${
               isDark
-                ? '!border-white/10 !bg-[#1a1a22] [&>button]:!bg-[#1a1a22] [&>button]:!text-slate-300 [&>button]:!border-white/10'
-                : '!border-slate-200 !bg-white'
+                ? '!border-zinc-800 !bg-[#18181b] [&>button]:!bg-[#18181b] [&>button]:!text-zinc-300 [&>button]:!border-zinc-800'
+                : '!border-zinc-200 !bg-white'
             }`}
           />
         </ReactFlow>
       </div>
 
-      {/* CLEAN BOTTOM-CENTER VOICE & COMMAND BAR */}
-      <div className="pointer-events-none absolute bottom-5 left-1/2 z-30 w-full max-w-2xl -translate-x-1/2 px-4">
+      {/* CLEAN MONOCHROME BOTTOM COMMAND BAR */}
+      <div className="pointer-events-none absolute bottom-5 left-1/2 z-30 w-full max-w-xl -translate-x-1/2 px-4">
         <div className="pointer-events-auto flex flex-col items-center gap-1.5">
           {(activeTargetChip || statusMessage) && (
             <div className="flex items-center gap-2 text-[11px]">
               {activeTargetChip && (
-                <span className="rounded-full bg-[#0d99ff] px-2.5 py-0.5 font-medium text-white shadow-sm">
+                <span
+                  className={`rounded border px-2 py-0.5 font-mono text-[10px] ${
+                    isDark
+                      ? 'border-zinc-700 bg-zinc-800 text-zinc-200'
+                      : 'border-zinc-300 bg-zinc-200 text-zinc-800'
+                  }`}
+                >
                   {activeTargetChip}
                 </span>
               )}
               {statusMessage && (
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 ${
+                  className={`rounded border px-2.5 py-0.5 ${
                     isDark
-                      ? 'border-white/10 bg-[#1a1a22]/90 text-slate-300'
-                      : 'border-slate-200 bg-white/90 text-slate-600'
+                      ? 'border-zinc-800 bg-[#18181b] text-zinc-400'
+                      : 'border-zinc-200 bg-white text-zinc-600'
                   }`}
                 >
                   {statusMessage}
@@ -1015,39 +998,40 @@ const CanvasWorkspace: React.FC = () => {
           )}
 
           <div
-            className={`flex w-full items-center gap-2 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl transition-all ${
+            className={`flex w-full items-center gap-1.5 rounded-xl border p-1.5 shadow-lg transition-colors ${
               isListeningMic
-                ? 'border-rose-500 bg-[#1e1524]/95'
+                ? 'border-red-500/80 bg-[#18181b]'
                 : isDark
-                ? 'border-white/15 bg-[#181820]/95 focus-within:border-violet-500/70'
-                : 'border-slate-300 bg-white/95 focus-within:border-violet-500'
+                ? 'border-zinc-800 bg-[#18181b] focus-within:border-zinc-600'
+                : 'border-zinc-300 bg-white focus-within:border-zinc-500'
             }`}
           >
-            {/* Mic Button */}
+            {/* Mic Button (Clean Monochrome) */}
             <button
               onClick={toggleBrowserMic}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition cursor-pointer ${
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition cursor-pointer ${
                 isListeningMic
-                  ? 'bg-rose-500 text-white animate-pulse'
-                  : 'bg-violet-600 hover:bg-violet-500 text-white'
+                  ? 'bg-red-600 text-white'
+                  : isDark
+                  ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
+                  : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-800'
               }`}
-              title="Voice Input (Browser Mic)"
+              title="Voice Input"
             >
-              {isListeningMic ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              {isListeningMic ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
             </button>
 
-            {/* HI / EN Language Toggle for Speech */}
+            {/* HI / EN Language Switch */}
             <button
               onClick={() => setSpeechLang(speechLang === 'hi-IN' ? 'en-US' : 'hi-IN')}
-              className={`flex h-9 items-center gap-1 rounded-xl border px-2 text-[11px] font-semibold transition cursor-pointer ${
+              className={`h-8 rounded-lg border px-2 font-mono text-[10px] font-medium transition cursor-pointer ${
                 isDark
-                  ? 'border-white/10 bg-white/5 hover:bg-white/10 text-slate-300'
-                  : 'border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  ? 'border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-400'
+                  : 'border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-600'
               }`}
-              title="Toggle Voice Language (Hindi / English)"
+              title="Voice Language"
             >
-              <Globe className="h-3 w-3 opacity-70" />
-              <span>{speechLang === 'hi-IN' ? 'HI' : 'EN'}</span>
+              {speechLang === 'hi-IN' ? 'HI' : 'EN'}
             </button>
 
             {/* Input */}
@@ -1059,11 +1043,11 @@ const CanvasWorkspace: React.FC = () => {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleRunCommand();
               }}
-              placeholder='Speak to draw or ask (e.g. "Palindrome flowchart" or "bhai ye diagram explain krde")'
-              className={`flex-1 bg-transparent px-1 text-sm outline-none ${
+              placeholder="Describe a flowchart or ask a question..."
+              className={`flex-1 bg-transparent px-1.5 text-[13px] outline-none ${
                 isDark
-                  ? 'text-white placeholder:text-slate-500'
-                  : 'text-slate-900 placeholder:text-slate-400'
+                  ? 'text-zinc-100 placeholder:text-zinc-500'
+                  : 'text-zinc-900 placeholder:text-zinc-400'
               }`}
             />
 
@@ -1071,14 +1055,14 @@ const CanvasWorkspace: React.FC = () => {
             <button
               onClick={() => handleRunCommand()}
               disabled={!voiceInput.trim() || isProcessingVoice}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition cursor-pointer disabled:opacity-30 ${
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition cursor-pointer disabled:opacity-25 ${
                 isDark
-                  ? 'bg-white/10 hover:bg-white/20 text-white'
-                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  ? 'bg-zinc-100 hover:bg-white text-zinc-900'
+                  : 'bg-zinc-900 hover:bg-zinc-800 text-white'
               }`}
-              title="Execute Command"
+              title="Run"
             >
-              <Send className="h-4 w-4" />
+              <Send className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -1086,16 +1070,18 @@ const CanvasWorkspace: React.FC = () => {
 
       {/* EXPORT MODAL */}
       {showCodeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div
-            className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl ${
+            className={`w-full max-w-lg rounded-xl border p-5 shadow-xl ${
               isDark
-                ? 'border-white/15 bg-[#181822] text-slate-100'
-                : 'border-slate-200 bg-white text-slate-900'
+                ? 'border-zinc-800 bg-[#18181b] text-zinc-100'
+                : 'border-zinc-200 bg-white text-zinc-900'
             }`}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Export Diagram (Mermaid & JSON)</h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Export Diagram
+              </h3>
               <button
                 onClick={() => setShowCodeModal(false)}
                 className="text-xs opacity-60 hover:opacity-100 cursor-pointer"
@@ -1104,10 +1090,10 @@ const CanvasWorkspace: React.FC = () => {
               </button>
             </div>
             <pre
-              className={`mt-3 max-h-64 overflow-auto rounded-xl border p-3.5 font-mono text-xs ${
+              className={`mt-3 max-h-64 overflow-auto rounded-lg border p-3.5 font-mono text-xs ${
                 isDark
-                  ? 'border-white/10 bg-black/50 text-emerald-300'
-                  : 'border-slate-200 bg-slate-900 text-emerald-300'
+                  ? 'border-zinc-800 bg-[#0e0e10] text-zinc-300'
+                  : 'border-zinc-200 bg-zinc-50 text-zinc-800'
               }`}
             >
               {mermaidCode}
@@ -1119,7 +1105,11 @@ const CanvasWorkspace: React.FC = () => {
                   setCopiedMermaid(true);
                   setTimeout(() => setCopiedMermaid(false), 1800);
                 }}
-                className="flex items-center gap-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
+                  isDark
+                    ? 'bg-zinc-100 text-zinc-900 hover:bg-white'
+                    : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                }`}
               >
                 {copiedMermaid ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>{copiedMermaid ? 'Copied' : 'Copy Mermaid'}</span>
@@ -1135,12 +1125,11 @@ const CanvasWorkspace: React.FC = () => {
                   a.download = 'diagram.json';
                   a.click();
                 }}
-                className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer ${
-                  isDark ? 'border-white/15 hover:bg-white/10' : 'border-slate-300 hover:bg-slate-100'
+                className={`rounded-lg border px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
+                  isDark ? 'border-zinc-700 hover:bg-zinc-800' : 'border-zinc-300 hover:bg-zinc-100'
                 }`}
               >
-                <Download className="h-3.5 w-3.5" />
-                <span>JSON</span>
+                Download JSON
               </button>
             </div>
           </div>
@@ -1149,16 +1138,18 @@ const CanvasWorkspace: React.FC = () => {
 
       {/* AI API KEY MODAL */}
       {showApiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div
-            className={`w-full max-w-md rounded-2xl border p-5 shadow-2xl ${
+            className={`w-full max-w-md rounded-xl border p-5 shadow-xl ${
               isDark
-                ? 'border-white/15 bg-[#181822] text-slate-100'
-                : 'border-slate-200 bg-white text-slate-900'
+                ? 'border-zinc-800 bg-[#18181b] text-zinc-100'
+                : 'border-zinc-200 bg-white text-zinc-900'
             }`}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Connect AI API Key</h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                API Key Configuration
+              </h3>
               <button
                 onClick={() => setShowApiModal(false)}
                 className="text-xs opacity-60 hover:opacity-100 cursor-pointer"
@@ -1166,8 +1157,8 @@ const CanvasWorkspace: React.FC = () => {
                 ✕
               </button>
             </div>
-            <p className="mt-1.5 text-xs opacity-70 leading-relaxed">
-              Paste a <strong>Groq</strong> (<code>gsk_...</code>), <strong>Gemini</strong> (<code>AIza...</code>), or <strong>OpenAI</strong> (<code>sk-...</code>) key for live AI diagram generation in Hindi, Hinglish, and English.
+            <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
+              Enter a Groq (<code>gsk_...</code>), Gemini (<code>AIza...</code>), or OpenAI (<code>sk-...</code>) API key.
             </p>
             <input
               type="password"
@@ -1177,10 +1168,10 @@ const CanvasWorkspace: React.FC = () => {
                 localStorage.setItem('wispr_ai_api_key', e.target.value.trim());
               }}
               placeholder="gsk_... / AIzaSy... / sk-..."
-              className={`mt-3 w-full rounded-xl border px-3 py-2 text-xs font-mono outline-none focus:border-violet-500 ${
+              className={`mt-3 w-full rounded-lg border px-3 py-2 text-xs font-mono outline-none focus:border-zinc-500 ${
                 isDark
-                  ? 'border-white/15 bg-black/40 text-white'
-                  : 'border-slate-300 bg-slate-50 text-slate-900'
+                  ? 'border-zinc-700 bg-[#0e0e10] text-zinc-100'
+                  : 'border-zinc-300 bg-zinc-50 text-zinc-900'
               }`}
             />
             <div className="mt-4 flex justify-end gap-2">
@@ -1189,9 +1180,13 @@ const CanvasWorkspace: React.FC = () => {
                   localStorage.setItem('wispr_ai_api_key', apiKey.trim());
                   setShowApiModal(false);
                 }}
-                className="rounded-xl bg-violet-600 hover:bg-violet-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                className={`rounded-lg px-4 py-1.5 text-xs font-medium cursor-pointer ${
+                  isDark
+                    ? 'bg-zinc-100 text-zinc-900 hover:bg-white'
+                    : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                }`}
               >
-                Save Key
+                Save
               </button>
             </div>
           </div>

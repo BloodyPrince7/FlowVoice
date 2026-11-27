@@ -1,14 +1,15 @@
 import dagre from '@dagrejs/dagre';
 import { FlowNode, FlowEdge, NodeColor } from '../types/canvas';
 
+// Muted, professional architectural connector colors (no neon)
 export const EDGE_COLORS: Record<NodeColor, string> = {
-  violet: '#8b5cf6',
-  blue: '#0d99ff',
-  emerald: '#10b981',
-  amber: '#f59e0b',
-  rose: '#f43f5e',
-  cyan: '#06b6d4',
-  slate: '#94a3b8',
+  violet: '#71717a',
+  blue: '#64748b',
+  emerald: '#475569',
+  amber: '#78716c',
+  rose: '#9f1239',
+  cyan: '#475569',
+  slate: '#71717a',
 };
 
 export function getNodeDimensions(node: FlowNode): { width: number; height: number } {
@@ -19,15 +20,15 @@ export function getNodeDimensions(node: FlowNode): { width: number; height: numb
     };
   }
   if (node.data.shape === 'decision') {
-    return { width: 170, height: 120 };
+    return { width: 170, height: 108 };
   }
   if (node.data.shape === 'database') {
-    return { width: 190, height: 95 };
+    return { width: 180, height: 74 };
   }
   if (node.data.shape === 'sticky') {
-    return { width: 200, height: 150 };
+    return { width: 185, height: 110 };
   }
-  return { width: 210, height: 78 };
+  return { width: 190, height: 60 };
 }
 
 export function applyAutoLayout(
@@ -44,8 +45,8 @@ export function applyAutoLayout(
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({
     rankdir: direction,
-    nodesep: direction === 'LR' ? 65 : 80,
-    ranksep: direction === 'LR' ? 120 : 100,
+    nodesep: direction === 'LR' ? 60 : 75,
+    ranksep: direction === 'LR' ? 110 : 90,
     marginx: 80,
     marginy: 80,
   });
