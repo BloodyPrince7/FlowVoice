@@ -1,0 +1,280 @@
+import {
+  FlowNode,
+  FlowEdge,
+  SpatialContext,
+  GraphMutationResponse,
+} from '../types/canvas';
+
+const SYSTEM_INSTRUCTION = `You are an expert Flowchart & System Architecture Designer AI.
+The user will give you a voice or text command in English, Hindi, or Hinglish.
+
+CRITICAL RULES:
+1. NEVER create a single node whose label is the user's raw prompt!
+2. When the user asks for a flowchart, algorithm, code logic, or system architecture of ANY topic (for example: "Algorithm for detecting whether a number is a palindrome or not", "Python code to check even or odd", "binary search", "login system", "e-commerce checkout", etc.):
+   - Think step-by-step about the real algorithm or system architecture.
+   - Design a COMPLETE, accurate, multi-step flowchart (typically 6 to 10 nodes) with proper shapes and connections:
+     - "actor" shape (color "emerald" or "slate") for Start / End / User / Client nodes
+     - "process" shape (color "blue" or "violet") for Inputs, Variable initialization (e.g. "rev = 0, temp = n"), Loop steps (e.g. "rev = rev * 10 + n % 10"), Operations, Outputs (e.g. "Print Palindrome")
+     - "decision" shape (color "amber") for ANY condition or loop check (e.g. "While n > 0 ?", "Is temp == rev ?"), with labeled outgoing edges ("Yes" / "No" or "True" / "False")
+     - "database" shape (color "cyan") for any DB / Cache / Storage
+   - Also include loop back-edges when an algorithm has a loop!
+   - When the user asks for a new flowchart/algorithm topic and no specific node is selected for editing, set "replaceAll": true so the canvas shows the clean new flowchart, and set "layoutDirection": "TB" (for algorithms/code) or "LR" (for system architectures).
+3. When the user gives an incremental or spatial edit command on the existing diagram ("add OTP check between these two", "isko decision diamond bana do", "delete this", "connect this to Redis", "isko blue kar do"):
+   - Resolve "this" / "isko" -> spatialContext.selectedNodeIds[0] or spatialContext.hoveredNodeId (or last node).
+   - Resolve "these" / "in dono" -> spatialContext.selectedNodeIds.
+   - Resolve "between these two" / "beech mein" -> spatialContext.hoveredEdgeId or edge between selected nodes.
+   - Set "replaceAll": false.
+
+Return ONLY a valid JSON object matching this exact structure:
+{
+  "summary": "1-line description of the generated flowchart or edit",
+  "replaceAll": true,
+  "layoutDirection": "TB",
+  "addNodes": [
+    {
+      "id": "n1",
+      "label": "Short Clean Step Title",
+      "shape": "actor" | "process" | "decision" | "database" | "sticky",
+      "color": "emerald" | "violet" | "blue" | "amber" | "rose" | "cyan" | "slate"
+    }
+  ],
+  "updateNodes": [],
+  "deleteNodeIds": [],
+  "addEdges": [
+    {
+      "source": "n1",
+      "target": "n2",
+      "label": "Yes",
+      "animated": true,
+      "dashed": false,
+      "color": "emerald" | "violet" | "blue" | "amber" | "rose" | "cyan" | "slate"
+    }
+  ],
+  "deleteEdgeIds": [],
+  "groupSelection": null
+}`;
+
+function extractJsonObject(rawText: string): GraphMutationResponse {
+  const cleaned = rawText
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/```json/gi, '')
+    .replace(/```/g, '')
+    .trim();
+
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+  }
+  return JSON.parse(cleaned);
+}
+
+let cachedClientGroqModels: string[] = [];
+
+async function discoverClientGroqModels(apiKey: string): Promise<string[]> {
+  if (cachedClientGroqModels.length > 0) return cachedClientGroqModels;
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const allIds: string[] = (data.data || []).map((m: any) => String(m.id));
+      const chatModels = allIds.filter((id) => {
+        const lower = id.toLowerCase();
+        return (
+          !lower.includes('whisper') &&
+          !lower.includes('tts') &&
+          !lower.includes('playai') &&
+          !lower.includes('guard') &&
+          !lower.includes('embed') &&
+          !lower.includes('orpheus') &&
+          !lower.includes('safeguard')
+        );
+      });
+      chatModels.sort((a, b) => {
+        const score = (id: string) => {
+          const l = id.toLowerCase();
+          if (l.includes('70b') || l.includes('120b') || l.includes('versatile')) return 10;
+          if (l.includes('qwen') || l.includes('llama') || l.includes('gpt-oss') || l.includes('deepseek')) return 8;
+          if (l.includes('instant') || l.includes('8b')) return 6;
+          return 4;
+        };
+        return score(b) - score(a);
+      });
+      if (chatModels.length > 0) {
+        cachedClientGroqModels = chatModels;
+        return chatModels;
+      }
+    }
+  } catch {
+    // Fallback list
+  }
+  return [
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'meta-llama/llama-4-scout-17b-16e-instruct',
+    'qwen/qwen3-32b',
+    'llama-3.3-70b-versatile',
+  ];
+}
+
+/**
+ * Direct client-side AI request fallback for static production deployments (Netlify, GitHub Pages, Vercel static, etc.)
+ */
+async function executeDirectClientAi(
+  apiKey: string,
+  userPrompt: string
+): Promise<GraphMutationResponse> {
+  const key = apiKey.trim();
+
+  if (key.startsWith('gsk_') || key.startsWith('sk-')) {
+    const isGroq = key.startsWith('gsk_');
+    const endpoint = isGroq
+      ? 'https://api.groq.com/openai/v1/chat/completions'
+      : 'https://api.openai.com/v1/chat/completions';
+
+    const models = isGroq ? await discoverClientGroqModels(key) : ['gpt-4o-mini', 'gpt-4o'];
+    let lastErr = '';
+
+    for (const model of models.slice(0, 5)) {
+      for (const useJsonMode of [true, false]) {
+        const payload: any = {
+          model,
+          messages: [
+            { role: 'system', content: SYSTEM_INSTRUCTION },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.2,
+        };
+        if (useJsonMode) payload.response_format = { type: 'json_object' };
+
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          const content = data.choices?.[0]?.message?.content;
+          if (content) return extractJsonObject(content);
+        } else {
+          lastErr = await res.text();
+          if (lastErr.includes('model_not_found') || lastErr.includes('decommissioned')) break;
+        }
+      }
+    }
+    throw new Error(lastErr || 'Groq/OpenAI request failed');
+  }
+
+  // Gemini direct REST
+  const geminiModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  let lastGeminiErr = '';
+  for (const model of geminiModels) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+      key
+    )}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) return extractJsonObject(text);
+    } else {
+      lastGeminiErr = await res.text();
+    }
+  }
+  throw new Error(lastGeminiErr || 'Gemini request failed');
+}
+
+export function getResolvedApiKey(apiKeyFromState?: string): string {
+  const envKey =
+    (import.meta as any).env?.VITE_AI_API_KEY ||
+    (import.meta as any).env?.VITE_GROQ_API_KEY ||
+    (import.meta as any).env?.VITE_GEMINI_API_KEY ||
+    '';
+
+  return (
+    apiKeyFromState ||
+    localStorage.getItem('wispr_ai_api_key') ||
+    localStorage.getItem('wispr_gemini_api_key') ||
+    envKey ||
+    ''
+  ).trim();
+}
+
+export async function executeSpatialVoiceCommand(
+  transcript: string,
+  nodes: FlowNode[],
+  edges: FlowEdge[],
+  spatial: SpatialContext,
+  apiKeyFromState?: string
+): Promise<{ mutation: GraphMutationResponse; engine: 'gemini-3.8-flash' }> {
+  const cleanKey = getResolvedApiKey(apiKeyFromState);
+
+  if (!cleanKey) {
+    throw new Error('Please connect your AI API Key (top-right "AI Key" button) first.');
+  }
+
+  const graphSnapshot = {
+    nodes: nodes.map((n) => ({
+      id: n.id,
+      label: n.data.label,
+      shape: n.data.shape,
+      color: n.data.color,
+    })),
+    edges: edges.map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      label: e.label,
+    })),
+    spatialContext: spatial,
+  };
+
+  const userPrompt = `Current Graph & Spatial State:\n${JSON.stringify(
+    graphSnapshot
+  )}\n\nUser Spoken Command (Hindi/Hinglish/English):\n"${transcript}"`;
+
+  // 1. Try Backend Proxy (/api/ai-diagram — works in Vite dev & Vercel Serverless)
+  try {
+    const res = await fetch('/api/ai-diagram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        apiKey: cleanKey,
+        userPrompt,
+      }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      if (data.ok && data.mutation) {
+        return {
+          mutation: data.mutation as GraphMutationResponse,
+          engine: 'gemini-3.8-flash',
+        };
+      }
+    }
+  } catch {
+    // Fall through to direct client call if static hosting doesn't have /api/ai-diagram
+  }
+
+  // 2. Automatic Client-Side Fallback for static hosting deployments (Netlify, Cloudflare, GitHub Pages, etc.)
+  const directMutation = await executeDirectClientAi(cleanKey, userPrompt);
+  return {
+    mutation: directMutation,
+    engine: 'gemini-3.8-flash',
+  };
+}
