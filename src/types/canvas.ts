@@ -1,6 +1,14 @@
 import { Node, Edge } from '@xyflow/react';
 
-export type NodeShape = 'process' | 'decision' | 'database' | 'actor' | 'group' | 'sticky';
+export type NodeShape =
+  | 'process'
+  | 'subroutine'
+  | 'decision'
+  | 'circle'
+  | 'database'
+  | 'actor'
+  | 'group'
+  | 'sticky';
 
 export type NodeColor =
   | 'violet'

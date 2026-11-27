@@ -14,7 +14,6 @@ interface ColorPalette {
   fillLightHex: string;
 }
 
-// Professional, restrained architectural color system (Linear / Eraser.io / Figma style — zero neon)
 export const COLOR_PALETTES: Record<NodeColor, ColorPalette> = {
   slate: {
     bgDark: 'bg-[#18181b]',
@@ -99,6 +98,7 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const nodeData = data as unknown as FlowNodeData;
   const {
     label,
+    subtitle,
     shape = 'process',
     color = 'slate',
     themeMode = 'dark',
@@ -127,7 +127,6 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     }
   };
 
-  // Crisp CAD / Figma selection corners
   const renderSelectionCorners = () => {
     if (!selected) return null;
     return (
@@ -169,17 +168,28 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
       );
     }
     return (
-      <div
-        className={`text-center text-[13px] font-medium leading-snug tracking-tight ${
-          isDark ? palette.textDark : palette.textLight
-        }`}
-      >
-        {label}
+      <div className="flex flex-col items-center text-center">
+        <div
+          className={`text-[13px] font-medium leading-snug tracking-tight ${
+            isDark ? palette.textDark : palette.textLight
+          }`}
+        >
+          {label}
+        </div>
+        {subtitle && (
+          <div
+            className={`mt-0.5 font-mono text-[10.5px] leading-tight ${
+              isDark ? 'text-zinc-400' : 'text-zinc-500'
+            }`}
+          >
+            {subtitle}
+          </div>
+        )}
       </div>
     );
   };
 
-  // 1. GROUP FRAME (Architectural Section Boundary)
+  // 1. GROUP FRAME (System / Circuit / Stage Boundary)
   if (shape === 'group') {
     return (
       <div
@@ -203,12 +213,12 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     );
   }
 
-  // 2. STICKY NOTE (Clean Annotation Card)
+  // 2. STICKY / FORMULA ANNOTATION CARD
   if (shape === 'sticky') {
     return (
       <div
         onDoubleClick={() => setIsEditing(true)}
-        className={`relative w-[180px] min-h-[96px] p-3 flex flex-col justify-center rounded-md border shadow-sm ${
+        className={`relative w-[180px] min-h-[86px] p-3 flex flex-col justify-center rounded-md border shadow-sm ${
           isDark
             ? 'bg-[#231f17] text-amber-100/90 border-amber-800/50'
             : 'bg-amber-50 text-stone-800 border-amber-300'
@@ -216,45 +226,6 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
       >
         {renderSelectionCorners()}
         <div className="text-[12.5px] leading-relaxed text-center">
-          {isEditing ? (
-            <input
-              autoFocus
-              value={draftLabel}
-              onChange={(e) => setDraftLabel(e.target.value)}
-              onBlur={commitEdit}
-              onKeyDown={(e) => e.key === 'Enter' && commitEdit()}
-              className="w-full bg-black/20 px-1 rounded outline-none"
-            />
-          ) : (
-            label
-          )}
-        </div>
-        {renderHandles()}
-      </div>
-    );
-  }
-
-  // 3. DECISION DIAMOND (Clean Geometric Rhombus — No Icons)
-  if (shape === 'decision') {
-    return (
-      <div
-        onDoubleClick={() => setIsEditing(true)}
-        className="relative flex h-[104px] w-[166px] items-center justify-center"
-      >
-        {renderSelectionCorners()}
-        <svg
-          viewBox="0 0 166 104"
-          className="absolute inset-0 h-full w-full overflow-visible"
-        >
-          <polygon
-            points="83,3 163,52 83,101 3,52"
-            fill={isDark ? palette.fillDarkHex : palette.fillLightHex}
-            stroke={selected ? '#3b82f6' : palette.hex}
-            strokeWidth={selected ? '2' : '1.5'}
-            strokeLinejoin="round"
-          />
-        </svg>
-        <div className="relative z-10 flex max-w-[112px] flex-col items-center text-center px-2">
           {renderLabelContent()}
         </div>
         {renderHandles()}
@@ -262,12 +233,83 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     );
   }
 
-  // 4. DATABASE CYLINDER (Clean Technical Cylinder — No Icon Clutter)
+  // 3. DECISION / COMPARATOR DIAMOND
+  if (shape === 'decision') {
+    return (
+      <div
+        onDoubleClick={() => setIsEditing(true)}
+        className="relative flex h-[108px] w-[172px] items-center justify-center"
+      >
+        {renderSelectionCorners()}
+        <svg
+          viewBox="0 0 172 108"
+          className="absolute inset-0 h-full w-full overflow-visible"
+        >
+          <polygon
+            points="86,3 169,54 86,105 3,54"
+            fill={isDark ? palette.fillDarkHex : palette.fillLightHex}
+            stroke={selected ? '#3b82f6' : palette.hex}
+            strokeWidth={selected ? '2' : '1.5'}
+            strokeLinejoin="round"
+          />
+        </svg>
+        <div className="relative z-10 flex max-w-[116px] flex-col items-center text-center px-2">
+          {renderLabelContent()}
+        </div>
+        {renderHandles()}
+      </div>
+    );
+  }
+
+  // 4. CIRCLE (Summing Junction / State / Oscillator / Node / Atom / Cycle Point)
+  if (shape === 'circle') {
+    return (
+      <div
+        onDoubleClick={() => setIsEditing(true)}
+        className={`relative flex h-[104px] w-[104px] items-center justify-center rounded-full border p-2.5 shadow-sm transition-all ${
+          isDark ? `${palette.bgDark} ${palette.borderDark}` : `${palette.bgLight} ${palette.borderLight}`
+        } ${selected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : isHovered ? 'border-zinc-500' : ''}`}
+      >
+        {renderSelectionCorners()}
+        <div className="min-w-0 flex-1">{renderLabelContent()}</div>
+        {renderHandles()}
+      </div>
+    );
+  }
+
+  // 5. SUBROUTINE / IC CHIP / HARDWARE MODULE (Double-walled engineering block [| |])
+  if (shape === 'subroutine') {
+    return (
+      <div
+        onDoubleClick={() => setIsEditing(true)}
+        className={`figma-vector-box relative w-[196px] min-h-[60px] px-5 py-2.5 flex items-center justify-center rounded-md border shadow-sm ${
+          isDark ? `${palette.bgDark} ${palette.borderDark}` : `${palette.bgLight} ${palette.borderLight}`
+        } ${selected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : isHovered ? 'border-zinc-500' : ''}`}
+      >
+        {renderSelectionCorners()}
+        {/* Left & Right internal IC / Module vertical bars */}
+        <span
+          className={`pointer-events-none absolute top-0 bottom-0 left-2.5 w-px ${
+            isDark ? 'bg-zinc-700' : 'bg-zinc-300'
+          }`}
+        />
+        <span
+          className={`pointer-events-none absolute top-0 bottom-0 right-2.5 w-px ${
+            isDark ? 'bg-zinc-700' : 'bg-zinc-300'
+          }`}
+        />
+        <div className="min-w-0 flex-1">{renderLabelContent()}</div>
+        {renderHandles()}
+      </div>
+    );
+  }
+
+  // 6. CYLINDER (Capacitor / Battery / Reservoir / Tank / Storage / Database)
   if (shape === 'database') {
     return (
       <div
         onDoubleClick={() => setIsEditing(true)}
-        className={`relative w-[176px] min-h-[68px] pt-4 pb-2.5 px-3.5 rounded-b-lg rounded-t-md border transition-all ${
+        className={`relative w-[178px] min-h-[70px] pt-4 pb-2.5 px-3.5 rounded-b-lg rounded-t-md border transition-all ${
           isDark ? `${palette.bgDark} ${palette.borderDark}` : `${palette.bgLight} ${palette.borderLight}`
         } ${selected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : isHovered ? 'border-zinc-500' : ''}`}
       >
@@ -283,12 +325,12 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     );
   }
 
-  // 5. TERMINAL / START-END PILL (Clean Stadium Pill — No Icons)
+  // 7. TERMINAL / SOURCE / SENSOR / ACTUATOR PILL
   if (shape === 'actor') {
     return (
       <div
         onDoubleClick={() => setIsEditing(true)}
-        className={`relative w-[168px] min-h-[50px] px-4 py-2 flex items-center justify-center rounded-full border transition-all ${
+        className={`relative w-[172px] min-h-[52px] px-4 py-2 flex items-center justify-center rounded-full border transition-all ${
           isDark ? `${palette.bgDark} ${palette.borderDark}` : `${palette.bgLight} ${palette.borderLight}`
         } ${selected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : isHovered ? 'border-zinc-500' : ''}`}
       >
@@ -299,11 +341,11 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     );
   }
 
-  // 6. DEFAULT PROCESS RECTANGLE (Clean Technical Box — No Icons)
+  // 8. DEFAULT BLOCK / STAGE / COMPONENT
   return (
     <div
       onDoubleClick={() => setIsEditing(true)}
-      className={`figma-vector-box relative w-[184px] min-h-[54px] px-3.5 py-2.5 flex items-center justify-center rounded-lg border shadow-sm ${
+      className={`figma-vector-box relative w-[188px] min-h-[58px] px-3.5 py-2.5 flex items-center justify-center rounded-lg border shadow-sm ${
         isDark ? `${palette.bgDark} ${palette.borderDark}` : `${palette.bgLight} ${palette.borderLight}`
       } ${selected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : isHovered ? 'border-zinc-500' : ''}`}
     >

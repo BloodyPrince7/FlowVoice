@@ -20,7 +20,13 @@ export function getNodeDimensions(node: FlowNode): { width: number; height: numb
     };
   }
   if (node.data.shape === 'decision') {
-    return { width: 170, height: 108 };
+    return { width: 172, height: 108 };
+  }
+  if (node.data.shape === 'circle') {
+    return { width: 108, height: 108 };
+  }
+  if (node.data.shape === 'subroutine') {
+    return { width: 196, height: 64 };
   }
   if (node.data.shape === 'database') {
     return { width: 180, height: 74 };
@@ -28,7 +34,7 @@ export function getNodeDimensions(node: FlowNode): { width: number; height: numb
   if (node.data.shape === 'sticky') {
     return { width: 185, height: 110 };
   }
-  return { width: 190, height: 60 };
+  return { width: 190, height: 62 };
 }
 
 export function applyAutoLayout(
@@ -92,6 +98,12 @@ export function generateMermaidCode(nodes: FlowNode[], edges: FlowEdge[], direct
     switch (node.data.shape) {
       case 'decision':
         lines.push(`  ${id}{"${label}"}`);
+        break;
+      case 'circle':
+        lines.push(`  ${id}(("${label}"))`);
+        break;
+      case 'subroutine':
+        lines.push(`  ${id}[["${label}"]]`);
         break;
       case 'database':
         lines.push(`  ${id}[("${label}")]`);

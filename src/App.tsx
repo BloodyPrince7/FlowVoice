@@ -252,6 +252,7 @@ const CanvasWorkspace: React.FC = () => {
               data: {
                 ...n.data,
                 ...(upd.label ? { label: upd.label } : {}),
+                ...(upd.subtitle !== undefined ? { subtitle: upd.subtitle } : {}),
                 ...(upd.shape ? { shape: upd.shape } : {}),
                 ...(upd.color ? { color: upd.color } : {}),
               },
@@ -271,7 +272,8 @@ const CanvasWorkspace: React.FC = () => {
                 y: basePos.y,
               },
               data: {
-                label: String(newNode.label || 'Step'),
+                label: String(newNode.label || 'Component'),
+                subtitle: newNode.subtitle ? String(newNode.subtitle) : undefined,
                 shape: newNode.shape || 'process',
                 color: newNode.color || 'slate',
               },
@@ -790,10 +792,12 @@ const CanvasWorkspace: React.FC = () => {
             <div className="grid grid-cols-3 gap-1">
               {(
                 [
-                  { id: 'process', label: 'Box' },
+                  { id: 'process', label: 'Block' },
+                  { id: 'subroutine', label: 'IC/Mod' },
                   { id: 'decision', label: 'Diamond' },
-                  { id: 'database', label: 'DB' },
-                  { id: 'actor', label: 'Pill' },
+                  { id: 'circle', label: 'Circle' },
+                  { id: 'database', label: 'Storage' },
+                  { id: 'actor', label: 'Source' },
                   { id: 'sticky', label: 'Note' },
                 ] as Array<{ id: NodeShape; label: string }>
               ).map((sh) => (
