@@ -30,12 +30,18 @@ CRITICAL RULES:
    - Set "isExplanationQuery": true.
    - Do NOT modify the diagram! Set "replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": [].
    - Write a clear, concise, conversational explanation in ENGLISH ONLY inside "explanation" without markdown asterisks so Text-to-Speech reads it naturally.
-   - When the user is only asking to draw or edit a diagram, set "isExplanationQuery": false and leave "explanation" empty.
+5. WHAT-IF / FAULT ANALYSIS: When the user asks what happens if a component/step fails or breaks (e.g. "agar ye kharab ho jaye toh kya hoga?", "what happens if this fails?", "fault check"):
+   - Set "isExplanationQuery": true.
+   - Set "faultRootNodeId" to the ID of the target node (from spatialContext.selectedNodeIds[0] or spatialContext.hoveredNodeId or the node mentioned by name).
+   - Do NOT delete the diagram! Explain the exact downstream failure impact in clean ENGLISH inside "explanation".
+6. PASTE CODE OR NOTES TO DIAGRAM: When the user pastes raw source code (Python, C++, Arduino, Verilog, SQL, JS) or raw multi-line notes, extract the logical steps/components/branches and convert them into a complete diagram ("replaceAll": true).
 
 Return ONLY a valid JSON object matching this exact structure:
 {
   "summary": "1-line description of the generated diagram, edit, or answer",
   "isExplanationQuery": false,
+  "faultRootNodeId": null,
+  "synthesizedCode": null,
   "explanation": "Clean English-only explanation when isExplanationQuery is true",
   "replaceAll": true,
   "layoutDirection": "LR",

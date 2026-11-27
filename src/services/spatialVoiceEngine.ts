@@ -33,12 +33,17 @@ CRITICAL RULES:
    - Set "isExplanationQuery": true.
    - Do NOT modify the diagram! Set "replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": [].
    - Put a clear, natural spoken-style explanation in ENGLISH ONLY inside "explanation" without markdown symbols so Text-to-Speech reads it smoothly.
-   - When the user is only asking to create or edit a diagram, set "isExplanationQuery": false and leave "explanation" empty.
+5. WHAT-IF / FAULT ANALYSIS: When the user asks what happens if a component/step fails or breaks (e.g. "agar ye kharab ho jaye toh kya hoga?", "what happens if this fails?", "fault check"):
+   - Set "isExplanationQuery": true and "faultRootNodeId" to the target node ID (from spatialContext.selectedNodeIds[0], spatialContext.hoveredNodeId, or the named node).
+   - Explain the downstream failure impact in clean ENGLISH inside "explanation".
+6. PASTE CODE OR NOTES TO DIAGRAM: When the user pastes raw source code (Python, C++, Arduino, JS) or raw notes, convert the control flow or stages into a complete diagram ("replaceAll": true).
 
 Return ONLY a valid JSON object matching this exact structure:
 {
   "summary": "1-line description of the generated diagram, edit, or answer",
   "isExplanationQuery": false,
+  "faultRootNodeId": null,
+  "synthesizedCode": null,
   "explanation": "Clean English-only explanation when isExplanationQuery is true",
   "replaceAll": true,
   "layoutDirection": "LR",
@@ -291,3 +296,57 @@ export async function executeSpatialVoiceCommand(
     engine: 'gemini-3.8-flash',
   };
 }
+
+/**
+ * Synthesizes domain-specific Code (Python / Arduino C++ / SPICE Netlist) or Study Notes from the current diagram
+ */
+export async function synthesizeArtifactFromDiagram(
+  nodes: FlowNode[],
+  edges: FlowEdge[],
+  format: 'python' | 'arduino' | 'notes',
+  apiKeyFromState?: string
+): Promise<string> {
+  const cleanKey = getResolvedApiKey(apiKeyFromState);
+  if (!cleanKey) {
+    throw new Error('API key not set — click "Set Key" in the top-right bar first.');
+  }
+
+  const formatInstruction =
+    format === 'python'
+      ? 'Generate clean, well-commented, executable Python code implementing this exact diagram/flowchart logic.'
+      : format === 'arduino'
+      ? 'Generate clean Arduino C++ firmware / hardware wiring & SPICE netlist summary implementing this hardware/electronics block diagram.'
+      : 'Generate concise exam revision study notes (Key Concept, Stage-by-Stage Working Principle, Formulas/Ratings, and Common Applications) for this diagram.';
+
+  const prompt = `Convert the following diagram into ${format.toUpperCase()}.
+${formatInstruction}
+Put the generated code or notes inside the "synthesizedCode" string field of your JSON response, and set "replaceAll": false, "addNodes": [], "addEdges": [].
+
+Diagram Nodes: ${JSON.stringify(nodes.map((n) => ({ id: n.id, label: n.data.label, spec: n.data.subtitle, shape: n.data.shape })))}
+Diagram Edges: ${JSON.stringify(edges.map((e) => ({ source: e.source, target: e.target, label: e.label })))}`;
+
+  try {
+    const res = await fetch('/api/ai-diagram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: cleanKey, userPrompt: prompt }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.ok && data.mutation) {
+        return (
+          data.mutation.synthesizedCode ||
+          data.mutation.explanation ||
+          data.mutation.summary ||
+          'No output generated.'
+        );
+      }
+    }
+  } catch {
+    // Fallback to direct client call
+  }
+
+  const direct = await executeDirectClientAi(cleanKey, prompt);
+  return direct.synthesizedCode || direct.explanation || direct.summary || 'No output generated.';
+}
+

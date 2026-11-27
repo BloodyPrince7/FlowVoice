@@ -32,6 +32,9 @@ export interface FlowNodeData extends Record<string, unknown> {
   styleMode?: CanvasStyleMode;
   themeMode?: ThemeMode;
   isHovered?: boolean;
+  isSimulating?: boolean;
+  simStepNumber?: number;
+  isFaulted?: boolean;
   groupWidth?: number;
   groupHeight?: number;
   onLabelChange?: (id: string, newLabel: string) => void;
@@ -65,6 +68,8 @@ export interface GraphMutationResponse {
   summary: string;
   explanation?: string;
   isExplanationQuery?: boolean;
+  faultRootNodeId?: string;
+  synthesizedCode?: string;
   replaceAll?: boolean;
   layoutDirection?: 'LR' | 'TB' | 'NONE';
   addNodes?: Array<{

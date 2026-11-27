@@ -32,6 +32,12 @@ import {
   Send,
   Volume2,
   VolumeX,
+  Play,
+  Square as StopIcon,
+  FileCode2,
+  Share2,
+  Download,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   FlowNode,
@@ -46,7 +52,21 @@ import {
 import { CustomFlowNode, COLOR_PALETTES } from './components/CanvasNodes';
 import { IntroLoader } from './components/IntroLoader';
 import { applyAutoLayout, generateMermaidCode, EDGE_COLORS } from './utils/layout';
-import { executeSpatialVoiceCommand, getResolvedApiKey } from './services/spatialVoiceEngine';
+import {
+  executeSpatialVoiceCommand,
+  getResolvedApiKey,
+  synthesizeArtifactFromDiagram,
+} from './services/spatialVoiceEngine';
+import {
+  encodeGraphToUrl,
+  decodeGraphFromUrlHash,
+  computeSimulationOrder,
+  computeDownstreamAffectedNodes,
+  generateBomRows,
+  generateBomCsv,
+  downloadSvgFile,
+  downloadPngFile,
+} from './utils/exportAndSimulate';
 
 const nodeTypes = {
   custom: CustomFlowNode,
@@ -79,6 +99,11 @@ const CanvasWorkspace: React.FC = () => {
   const [activeExplanation, setActiveExplanation] = useState<AiResponseItem | null>(null);
   const [isSpeechMuted, setIsSpeechMuted] = useState(false);
 
+  // Live Step-by-Step Flow Simulation & Fault Analysis State
+  const [simOrder, setSimOrder] = useState<string[]>([]);
+  const [simStepIdx, setSimStepIdx] = useState<number>(-1);
+  const [faultAffectedIds, setFaultAffectedIds] = useState<Set<string>>(new Set());
+
   // Spatial Context Tracking
   const [cursorCanvasPos, setCursorCanvasPos] = useState<{ x: number; y: number }>({
     x: 240,
@@ -94,14 +119,74 @@ const CanvasWorkspace: React.FC = () => {
   const [isProcessingVoice, setIsProcessingVoice] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  // Modals & API Key
+  // Modals: Export (Multi-tab), Paste Code/Notes, API Key
   const [showCodeModal, setShowCodeModal] = useState(false);
+  const [exportTab, setExportTab] = useState<'share' | 'bom' | 'synthesize' | 'mermaid'>('share');
+  const [synthFormat, setSynthFormat] = useState<'python' | 'arduino' | 'notes'>('python');
+  const [synthesizedOutput, setSynthesizedOutput] = useState<string>('');
+  const [isSynthesizing, setIsSynthesizing] = useState(false);
+
+  const [showPasteModal, setShowPasteModal] = useState(false);
+  const [pastedCodeDraft, setPastedCodeDraft] = useState('');
+
   const [showApiModal, setShowApiModal] = useState(false);
   const [apiKey, setApiKey] = useState<string>(() => getResolvedApiKey());
-  const [copiedMermaid, setCopiedMermaid] = useState(false);
+  const [copiedFlag, setCopiedFlag] = useState<string | null>(null);
 
   const voiceInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<any>(null);
+
+  // Load shared diagram from URL hash (#graph=...) on initial boot
+  useEffect(() => {
+    const shared = decodeGraphFromUrlHash();
+    if (shared && shared.nodes.length > 0) {
+      setNodes(shared.nodes);
+      setEdges(shared.edges);
+      setStatusMessage(`Loaded shared diagram (${shared.nodes.length} components)`);
+      setTimeout(() => fitView({ padding: 0.28, duration: 360 }), 120);
+    }
+  }, [setNodes, setEdges, fitView]);
+
+  // Step-by-Step Flow Simulation Timer
+  const isSimulating = simStepIdx >= 0 && simOrder.length > 0;
+  const activeSimNodeId = isSimulating ? simOrder[simStepIdx] : null;
+
+  useEffect(() => {
+    if (!isSimulating) return;
+    const activeNode = nodes.find((n) => n.id === activeSimNodeId);
+    if (activeNode) {
+      const specText = activeNode.data.subtitle ? ` (${activeNode.data.subtitle})` : '';
+      setStatusMessage(
+        `Simulating Step ${simStepIdx + 1}/${simOrder.length}: ${activeNode.data.label}${specText}`
+      );
+    }
+
+    const timer = setTimeout(() => {
+      if (simStepIdx + 1 < simOrder.length) {
+        setSimStepIdx((prev) => prev + 1);
+      } else {
+        setSimStepIdx(-1);
+        setSimOrder([]);
+        setStatusMessage('Simulation complete');
+      }
+    }, 1450);
+
+    return () => clearTimeout(timer);
+  }, [isSimulating, simStepIdx, simOrder, activeSimNodeId, nodes]);
+
+  const toggleSimulation = useCallback(() => {
+    if (isSimulating) {
+      setSimStepIdx(-1);
+      setSimOrder([]);
+      setStatusMessage('Simulation stopped');
+      return;
+    }
+    const order = computeSimulationOrder(nodes, edges);
+    if (order.length === 0) return;
+    setFaultAffectedIds(new Set());
+    setSimOrder(order);
+    setSimStepIdx(0);
+  }, [isSimulating, nodes, edges]);
 
   const pushUndoSnapshot = useCallback((currNodes: FlowNode[], currEdges: FlowEdge[]) => {
     setHistory((prev) => [...prev.slice(-20), { nodes: currNodes, edges: currEdges }]);
@@ -113,6 +198,7 @@ const CanvasWorkspace: React.FC = () => {
       const last = prev[prev.length - 1];
       setNodes(last.nodes);
       setEdges(last.edges);
+      setFaultAffectedIds(new Set());
       return prev.slice(0, -1);
     });
   }, [setNodes, setEdges]);
@@ -126,26 +212,62 @@ const CanvasWorkspace: React.FC = () => {
     [setNodes]
   );
 
+  const handleNodeSubtitleChange = useCallback(
+    (nodeId: string, newSub: string) => {
+      setNodes((nds) =>
+        nds.map((n) =>
+          n.id === nodeId ? { ...n, data: { ...n.data, subtitle: newSub || undefined } } : n
+        )
+      );
+    },
+    [setNodes]
+  );
+
   const decoratedNodes = useMemo(() => {
-    return nodes.map((n) => ({
-      ...n,
-      data: {
-        ...n.data,
-        styleMode,
-        themeMode,
-        isHovered: n.id === hoveredNodeId,
-        onLabelChange: handleNodeLabelChange,
-      },
-    }));
-  }, [nodes, styleMode, themeMode, hoveredNodeId, handleNodeLabelChange]);
+    return nodes.map((n) => {
+      const isNodeSimulating = n.id === activeSimNodeId;
+      const isNodeFaulted = faultAffectedIds.has(n.id);
+      return {
+        ...n,
+        data: {
+          ...n.data,
+          styleMode,
+          themeMode,
+          isHovered: n.id === hoveredNodeId,
+          isSimulating: isNodeSimulating,
+          simStepNumber: isNodeSimulating ? simStepIdx + 1 : undefined,
+          isFaulted: isNodeFaulted,
+          onLabelChange: handleNodeLabelChange,
+        },
+      };
+    });
+  }, [
+    nodes,
+    styleMode,
+    themeMode,
+    hoveredNodeId,
+    activeSimNodeId,
+    simStepIdx,
+    faultAffectedIds,
+    handleNodeLabelChange,
+  ]);
 
   const decoratedEdges = useMemo(() => {
     return edges.map((e) => {
       const isHovered = e.id === hoveredEdgeId;
-      const baseStroke = (e.style?.stroke as string) || '#71717a';
+      const isSimEdge = isSimulating && (e.source === activeSimNodeId || e.target === activeSimNodeId);
+      const isFaultEdge = faultAffectedIds.has(e.source) && faultAffectedIds.has(e.target);
+
+      const baseStroke = isFaultEdge
+        ? '#e11d48'
+        : isSimEdge
+        ? '#10b981'
+        : (e.style?.stroke as string) || '#71717a';
+
       return {
         ...e,
         type: 'smoothstep',
+        animated: isSimEdge || isFaultEdge,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: isHovered ? '#3b82f6' : baseStroke,
@@ -166,11 +288,11 @@ const CanvasWorkspace: React.FC = () => {
         style: {
           ...e.style,
           stroke: isHovered ? '#3b82f6' : baseStroke,
-          strokeWidth: isHovered ? 2.2 : 1.5,
+          strokeWidth: isHovered || isSimEdge || isFaultEdge ? 2.2 : 1.5,
         },
       };
     });
-  }, [edges, hoveredEdgeId, themeMode]);
+  }, [edges, hoveredEdgeId, themeMode, isSimulating, activeSimNodeId, faultAffectedIds]);
 
   const selectedNodes = useMemo(() => nodes.filter((n) => n.selected), [nodes]);
   const selectedEdges = useMemo(() => edges.filter((e) => e.selected), [edges]);
@@ -225,6 +347,7 @@ const CanvasWorkspace: React.FC = () => {
 
       if (hasGraphChanges) {
         pushUndoSnapshot(nodes, edges);
+        setFaultAffectedIds(new Set());
 
         let nextNodes = mutation.replaceAll ? [] : [...nodes];
         let nextEdges = mutation.replaceAll ? [] : [...edges];
@@ -351,9 +474,28 @@ const CanvasWorkspace: React.FC = () => {
 
       setStatusMessage(mutation.summary);
 
-      const lowerPrompt = spokenPrompt.toLowerCase();
+      // Highlight downstream fault impact if fault analysis was triggered
+      const lowerPrompt = (spokenPrompt || '').toLowerCase();
+      const isFaultQuery =
+        Boolean(mutation.faultRootNodeId) ||
+        lowerPrompt.includes('fault') ||
+        lowerPrompt.includes('fail') ||
+        lowerPrompt.includes('kharab') ||
+        lowerPrompt.includes('break');
+
+      if (isFaultQuery) {
+        const rootFaultId =
+          mutation.faultRootNodeId ||
+          spatialContext.selectedNodeIds[0] ||
+          spatialContext.hoveredNodeId;
+        if (rootFaultId) {
+          setFaultAffectedIds(computeDownstreamAffectedNodes(rootFaultId, edges));
+        }
+      }
+
       const isExplanationQuery =
         Boolean(mutation.isExplanationQuery) ||
+        isFaultQuery ||
         !hasGraphChanges ||
         lowerPrompt.includes('explain') ||
         lowerPrompt.includes('samjha') ||
@@ -379,7 +521,6 @@ const CanvasWorkspace: React.FC = () => {
         };
         setActiveExplanation(newItem);
 
-        // Automatically speak the explanation in English unless muted
         if (!isSpeechMuted && 'speechSynthesis' in window) {
           window.speechSynthesis.cancel();
           const utterance = new SpeechSynthesisUtterance(spokenText);
@@ -388,7 +529,6 @@ const CanvasWorkspace: React.FC = () => {
           window.speechSynthesis.speak(utterance);
         }
       } else if (hasGraphChanges) {
-        // Hide old explanation card when user draws a new diagram
         setActiveExplanation(null);
         if ('speechSynthesis' in window) {
           window.speechSynthesis.cancel();
@@ -398,7 +538,7 @@ const CanvasWorkspace: React.FC = () => {
     [
       nodes,
       edges,
-      spatialContext.cursorCanvasPos,
+      spatialContext,
       isSpeechMuted,
       pushUndoSnapshot,
       setNodes,
@@ -411,6 +551,13 @@ const CanvasWorkspace: React.FC = () => {
     async (overrideText?: string) => {
       const text = (overrideText ?? voiceInput).trim();
       if (!text || isProcessingVoice) return;
+
+      // Local voice shortcut for simulation
+      if (/^(simulate|run simulation|start simulation|simulate diagram)$/i.test(text)) {
+        toggleSimulation();
+        if (!overrideText) setVoiceInput('');
+        return;
+      }
 
       setIsProcessingVoice(true);
       setStatusMessage('Processing...');
@@ -430,7 +577,47 @@ const CanvasWorkspace: React.FC = () => {
         setIsProcessingVoice(false);
       }
     },
-    [voiceInput, isProcessingVoice, nodes, edges, spatialContext, apiKey, applyGraphMutation]
+    [
+      voiceInput,
+      isProcessingVoice,
+      nodes,
+      edges,
+      spatialContext,
+      apiKey,
+      applyGraphMutation,
+      toggleSimulation,
+    ]
+  );
+
+  // Trigger What-If Fault Analysis on selected node
+  const handleRunFaultCheck = useCallback(() => {
+    if (selectedNodes.length === 0) return;
+    const target = selectedNodes[0];
+    setFaultAffectedIds(computeDownstreamAffectedNodes(target.id, edges));
+    handleRunCommand(
+      `What-If Fault Analysis: What happens to the rest of the system if "${target.data.label}" fails or malfunctions?`
+    );
+  }, [selectedNodes, edges, handleRunCommand]);
+
+  // Synthesize Python / Arduino / Study Notes inside Export Modal
+  const handleSynthesizeArtifact = useCallback(
+    async (fmt: 'python' | 'arduino' | 'notes') => {
+      setSynthFormat(fmt);
+      if (nodes.length === 0) {
+        setSynthesizedOutput('// Draw or generate a diagram on the canvas first.');
+        return;
+      }
+      setIsSynthesizing(true);
+      try {
+        const result = await synthesizeArtifactFromDiagram(nodes, edges, fmt, apiKey);
+        setSynthesizedOutput(result);
+      } catch (err: any) {
+        setSynthesizedOutput(`// Error: ${err?.message || 'Synthesis failed'}`);
+      } finally {
+        setIsSynthesizing(false);
+      }
+    },
+    [nodes, edges, apiKey]
   );
 
   useEffect(() => {
@@ -446,6 +633,13 @@ const CanvasWorkspace: React.FC = () => {
       const pastedText = e.clipboardData?.getData('text');
       if (pastedText && pastedText.trim().length > 0) {
         e.preventDefault();
+        // If multi-line code or notes pasted onto canvas, convert directly to diagram
+        if (pastedText.includes('\n') && pastedText.trim().length > 25) {
+          handleRunCommand(
+            `Convert the following pasted source code or technical notes into a complete diagram:\n${pastedText.trim()}`
+          );
+          return;
+        }
         const combined = (voiceInput ? `${voiceInput} ${pastedText}` : pastedText).trim();
         setVoiceInput(combined);
         voiceInputRef.current?.focus();
@@ -578,7 +772,14 @@ const CanvasWorkspace: React.FC = () => {
     });
   };
 
+  const triggerCopyFeedback = (key: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedFlag(key);
+    setTimeout(() => setCopiedFlag(null), 1800);
+  };
+
   const mermaidCode = useMemo(() => generateMermaidCode(nodes, edges, 'LR'), [nodes, edges]);
+  const bomRows = useMemo(() => generateBomRows(nodes, edges), [nodes, edges]);
   const isDark = themeMode === 'dark';
 
   return (
@@ -599,7 +800,7 @@ const CanvasWorkspace: React.FC = () => {
           <span className="text-xs font-semibold tracking-tight">FlowVoice</span>
         </div>
 
-        {/* Top-Center: Geometric Shape & Layout Dock (Mathematically Centered) */}
+        {/* Top-Center: Geometric Shape, Layout & Flow Simulator Dock (Mathematically Centered) */}
         <div
           className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-lg border px-1.5 py-1 shadow-sm ${
             isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
@@ -617,11 +818,11 @@ const CanvasWorkspace: React.FC = () => {
           <div className={`mx-1 h-4 w-px ${isDark ? 'bg-zinc-800' : 'bg-zinc-200'}`} />
 
           <button
-            onClick={() => handleQuickAddNode('process', 'Process', 'slate')}
+            onClick={() => handleQuickAddNode('process', 'Block', 'slate')}
             className={`rounded-md p-1.5 transition cursor-pointer ${
               isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Rectangle"
+            title="Component Block"
           >
             <Square className="h-3.5 w-3.5" />
           </button>
@@ -630,34 +831,34 @@ const CanvasWorkspace: React.FC = () => {
             className={`rounded-md p-1.5 transition cursor-pointer ${
               isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Diamond"
+            title="Condition / Comparator Diamond"
           >
             <Diamond className="h-3.5 w-3.5" />
           </button>
           <button
-            onClick={() => handleQuickAddNode('database', 'Database', 'cyan')}
+            onClick={() => handleQuickAddNode('database', 'Storage', 'cyan')}
             className={`rounded-md p-1.5 transition cursor-pointer ${
               isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Database"
+            title="Storage / Capacitor / Reservoir"
           >
             <Database className="h-3.5 w-3.5" />
           </button>
           <button
-            onClick={() => handleQuickAddNode('actor', 'Terminal', 'emerald')}
+            onClick={() => handleQuickAddNode('actor', 'Source', 'emerald')}
             className={`rounded-md p-1.5 transition cursor-pointer ${
               isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Terminal / Start-End"
+            title="Source / Terminal"
           >
             <CircleDot className="h-3.5 w-3.5" />
           </button>
           <button
-            onClick={() => handleQuickAddNode('sticky', 'Note', 'amber')}
+            onClick={() => handleQuickAddNode('sticky', 'Spec Note', 'amber')}
             className={`rounded-md p-1.5 transition cursor-pointer ${
               isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
             }`}
-            title="Note"
+            title="Formula / Note"
           >
             <StickyNote className="h-3.5 w-3.5" />
           </button>
@@ -695,6 +896,34 @@ const CanvasWorkspace: React.FC = () => {
 
           <div className={`mx-1 h-4 w-px ${isDark ? 'bg-zinc-800' : 'bg-zinc-200'}`} />
 
+          {/* Step-by-Step Signal / Flow Simulator Button */}
+          <button
+            onClick={toggleSimulation}
+            disabled={nodes.length === 0}
+            className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer disabled:opacity-30 ${
+              isSimulating
+                ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700/60'
+                : isDark
+                ? 'hover:bg-zinc-800 text-zinc-300'
+                : 'hover:bg-zinc-100 text-zinc-700'
+            }`}
+            title="Step-by-Step Signal / Flow Simulation"
+          >
+            {isSimulating ? (
+              <>
+                <StopIcon className="h-3 w-3 fill-current" />
+                <span>Stop</span>
+              </>
+            ) : (
+              <>
+                <Play className="h-3 w-3 fill-current" />
+                <span>Simulate</span>
+              </>
+            )}
+          </button>
+
+          <div className={`mx-1 h-4 w-px ${isDark ? 'bg-zinc-800' : 'bg-zinc-200'}`} />
+
           <button
             onClick={handleUndo}
             disabled={history.length === 0}
@@ -710,6 +939,8 @@ const CanvasWorkspace: React.FC = () => {
               pushUndoSnapshot(nodes, edges);
               setNodes([]);
               setEdges([]);
+              setFaultAffectedIds(new Set());
+              setActiveExplanation(null);
             }}
             className={`rounded-md p-1.5 transition cursor-pointer ${
               isDark ? 'hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200' : 'hover:bg-zinc-100 text-zinc-600'
@@ -720,12 +951,23 @@ const CanvasWorkspace: React.FC = () => {
           </button>
         </div>
 
-        {/* Top-Right: API Key, Export, Theme */}
+        {/* Top-Right: Paste Code, API Key, Export & Share, Theme */}
         <div
           className={`pointer-events-auto flex items-center gap-1 rounded-lg border px-1.5 py-1 shadow-sm ${
             isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
           }`}
         >
+          <button
+            onClick={() => setShowPasteModal(true)}
+            className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition cursor-pointer ${
+              isDark ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-zinc-100 text-zinc-700'
+            }`}
+            title="Paste Code or Notes to Generate Diagram"
+          >
+            <FileCode2 className="h-3.5 w-3.5" />
+            <span>Code → Diagram</span>
+          </button>
+
           <button
             onClick={() => setShowApiModal(true)}
             className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
@@ -764,25 +1006,43 @@ const CanvasWorkspace: React.FC = () => {
       {/* CONTEXTUAL FLOATING NODE INSPECTOR */}
       {selectedNodes.length > 0 && (
         <div
-          className={`absolute top-14 right-4 z-30 w-52 rounded-xl border p-3 shadow-lg ${
+          className={`absolute top-14 right-4 z-30 w-56 rounded-xl border p-3 shadow-lg ${
             isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
           }`}
         >
           {selectedNodes.length === 1 && (
-            <div className="mb-2.5">
-              <label className="block text-[10px] font-medium uppercase tracking-wider text-zinc-500 mb-1">
-                Label
-              </label>
-              <input
-                value={selectedNodes[0].data.label}
-                onChange={(e) => handleNodeLabelChange(selectedNodes[0].id, e.target.value)}
-                className={`w-full rounded-md border px-2 py-1 text-xs outline-none focus:border-blue-500 ${
-                  isDark
-                    ? 'border-zinc-700 bg-zinc-900 text-zinc-100'
-                    : 'border-zinc-300 bg-zinc-50 text-zinc-900'
-                }`}
-              />
-            </div>
+            <>
+              <div className="mb-2">
+                <label className="block text-[10px] font-medium uppercase tracking-wider text-zinc-500 mb-1">
+                  Label
+                </label>
+                <input
+                  value={selectedNodes[0].data.label}
+                  onChange={(e) => handleNodeLabelChange(selectedNodes[0].id, e.target.value)}
+                  className={`w-full rounded-md border px-2 py-1 text-xs outline-none focus:border-blue-500 ${
+                    isDark
+                      ? 'border-zinc-700 bg-zinc-900 text-zinc-100'
+                      : 'border-zinc-300 bg-zinc-50 text-zinc-900'
+                  }`}
+                />
+              </div>
+
+              <div className="mb-2.5">
+                <label className="block text-[10px] font-medium uppercase tracking-wider text-zinc-500 mb-1">
+                  Spec / Rating / Formula
+                </label>
+                <input
+                  value={selectedNodes[0].data.subtitle || ''}
+                  onChange={(e) => handleNodeSubtitleChange(selectedNodes[0].id, e.target.value)}
+                  placeholder="e.g. 230V 50Hz, IC 7805"
+                  className={`w-full rounded-md border px-2 py-1 font-mono text-[11px] outline-none focus:border-blue-500 ${
+                    isDark
+                      ? 'border-zinc-700 bg-zinc-900 text-zinc-200 placeholder:text-zinc-600'
+                      : 'border-zinc-300 bg-zinc-50 text-zinc-900'
+                  }`}
+                />
+              </div>
+            </>
           )}
 
           <div className="mb-2.5">
@@ -827,7 +1087,7 @@ const CanvasWorkspace: React.FC = () => {
             </div>
           </div>
 
-          <div>
+          <div className="mb-3">
             <label className="block text-[10px] font-medium uppercase tracking-wider text-zinc-500 mb-1.5">
               Tone
             </label>
@@ -853,6 +1113,23 @@ const CanvasWorkspace: React.FC = () => {
               ))}
             </div>
           </div>
+
+          {/* 1-Click What-If Fault Analysis Button */}
+          {selectedNodes.length === 1 && (
+            <button
+              onClick={handleRunFaultCheck}
+              disabled={isProcessingVoice}
+              className={`flex w-full items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-medium transition cursor-pointer ${
+                isDark
+                  ? 'border-rose-900/60 bg-rose-950/30 hover:bg-rose-950/60 text-rose-300'
+                  : 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800'
+              }`}
+              title="Simulate what happens if this component fails"
+            >
+              <AlertTriangle className="h-3 w-3" />
+              <span>What-If Fault Analysis</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -862,6 +1139,9 @@ const CanvasWorkspace: React.FC = () => {
         onMouseMove={(e) => {
           const flowPos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
           setCursorCanvasPos(flowPos);
+        }}
+        onPaneClick={() => {
+          if (faultAffectedIds.size > 0) setFaultAffectedIds(new Set());
         }}
       >
         <ReactFlow
@@ -901,7 +1181,7 @@ const CanvasWorkspace: React.FC = () => {
       {/* CLEAN MONOCHROME BOTTOM COMMAND BAR + QUERY-TRIGGERED EXPLANATION BOX RIGHT ABOVE IT */}
       <div className="pointer-events-none absolute bottom-5 left-1/2 z-30 w-full max-w-xl -translate-x-1/2 px-4">
         <div className="pointer-events-auto flex flex-col items-center gap-2">
-          {/* EXPLANATION CARD (Appears automatically only when user asks an explanation/question) */}
+          {/* EXPLANATION CARD */}
           {activeExplanation && (
             <div
               className={`flex max-h-52 w-full flex-col rounded-xl border shadow-2xl ${
@@ -948,6 +1228,7 @@ const CanvasWorkspace: React.FC = () => {
                   <button
                     onClick={() => {
                       setActiveExplanation(null);
+                      setFaultAffectedIds(new Set());
                       if ('speechSynthesis' in window) {
                         window.speechSynthesis.cancel();
                       }
@@ -1007,7 +1288,7 @@ const CanvasWorkspace: React.FC = () => {
                 : 'border-zinc-300 bg-white focus-within:border-zinc-500'
             }`}
           >
-            {/* Mic Button (Clean Monochrome) */}
+            {/* Mic Button */}
             <button
               onClick={toggleBrowserMic}
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition cursor-pointer ${
@@ -1044,7 +1325,7 @@ const CanvasWorkspace: React.FC = () => {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleRunCommand();
               }}
-              placeholder="Describe a flowchart or ask a question..."
+              placeholder="Describe any diagram, circuit, process, or ask a question..."
               className={`flex-1 bg-transparent px-1.5 text-[13px] outline-none ${
                 isDark
                   ? 'text-zinc-100 placeholder:text-zinc-500'
@@ -1069,8 +1350,8 @@ const CanvasWorkspace: React.FC = () => {
         </div>
       </div>
 
-      {/* EXPORT MODAL */}
-      {showCodeModal && (
+      {/* PASTE CODE OR NOTES -> DIAGRAM MODAL */}
+      {showPasteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div
             className={`w-full max-w-lg rounded-xl border p-5 shadow-xl ${
@@ -1081,8 +1362,95 @@ const CanvasWorkspace: React.FC = () => {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Export Diagram
+                Code or Notes → Diagram
               </h3>
+              <button
+                onClick={() => setShowPasteModal(false)}
+                className="text-xs opacity-60 hover:opacity-100 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs text-zinc-400">
+              Paste Python, C++, Arduino firmware, Verilog, or raw study notes below to generate a block diagram.
+            </p>
+            <textarea
+              rows={7}
+              value={pastedCodeDraft}
+              onChange={(e) => setPastedCodeDraft(e.target.value)}
+              placeholder="Paste source code or multi-step notes here..."
+              className={`mt-3 w-full rounded-lg border p-3 font-mono text-xs outline-none focus:border-zinc-500 ${
+                isDark
+                  ? 'border-zinc-800 bg-[#0e0e10] text-zinc-200'
+                  : 'border-zinc-300 bg-zinc-50 text-zinc-900'
+              }`}
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                onClick={() => {
+                  if (!pastedCodeDraft.trim()) return;
+                  setShowPasteModal(false);
+                  handleRunCommand(
+                    `Convert the following source code or technical notes into a complete diagram:\n${pastedCodeDraft.trim()}`
+                  );
+                  setPastedCodeDraft('');
+                }}
+                disabled={!pastedCodeDraft.trim() || isProcessingVoice}
+                className={`rounded-lg px-4 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-30 ${
+                  isDark
+                    ? 'bg-zinc-100 text-zinc-900 hover:bg-white'
+                    : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                }`}
+              >
+                Generate Diagram
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MULTI-TAB EXPORT, SHARE, BOM & CODE SYNTHESIS MODAL */}
+      {showCodeModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div
+            className={`w-full max-w-2xl rounded-xl border p-5 shadow-xl ${
+              isDark
+                ? 'border-zinc-800 bg-[#18181b] text-zinc-100'
+                : 'border-zinc-200 bg-white text-zinc-900'
+            }`}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: 'share', label: 'Image & Share' },
+                    { id: 'bom', label: 'BOM / Specs Table' },
+                    { id: 'synthesize', label: 'AI Code & Notes' },
+                    { id: 'mermaid', label: 'Mermaid' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => {
+                      setExportTab(t.id);
+                      if (t.id === 'synthesize' && !synthesizedOutput) {
+                        handleSynthesizeArtifact(synthFormat);
+                      }
+                    }}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                      exportTab === t.id
+                        ? isDark
+                          ? 'bg-zinc-100 text-zinc-900'
+                          : 'bg-zinc-900 text-white'
+                        : isDark
+                        ? 'text-zinc-400 hover:bg-zinc-800'
+                        : 'text-zinc-600 hover:bg-zinc-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
               <button
                 onClick={() => setShowCodeModal(false)}
                 className="text-xs opacity-60 hover:opacity-100 cursor-pointer"
@@ -1090,49 +1458,241 @@ const CanvasWorkspace: React.FC = () => {
                 ✕
               </button>
             </div>
-            <pre
-              className={`mt-3 max-h-64 overflow-auto rounded-lg border p-3.5 font-mono text-xs ${
-                isDark
-                  ? 'border-zinc-800 bg-[#0e0e10] text-zinc-300'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-800'
-              }`}
-            >
-              {mermaidCode}
-            </pre>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(mermaidCode);
-                  setCopiedMermaid(true);
-                  setTimeout(() => setCopiedMermaid(false), 1800);
-                }}
-                className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
-                  isDark
-                    ? 'bg-zinc-100 text-zinc-900 hover:bg-white'
-                    : 'bg-zinc-900 text-white hover:bg-zinc-800'
-                }`}
-              >
-                {copiedMermaid ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copiedMermaid ? 'Copied' : 'Copy Mermaid'}</span>
-              </button>
-              <button
-                onClick={() => {
-                  const blob = new Blob([JSON.stringify({ nodes, edges }, null, 2)], {
-                    type: 'application/json',
-                  });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = 'diagram.json';
-                  a.click();
-                }}
-                className={`rounded-lg border px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
-                  isDark ? 'border-zinc-700 hover:bg-zinc-800' : 'border-zinc-300 hover:bg-zinc-100'
-                }`}
-              >
-                Download JSON
-              </button>
-            </div>
+
+            {/* TAB 1: IMAGE & SHAREABLE URL */}
+            {exportTab === 'share' && (
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    onClick={() => downloadPngFile(nodes, edges, isDark)}
+                    disabled={nodes.length === 0}
+                    className={`flex items-center justify-center gap-2 rounded-lg border p-3.5 text-xs font-medium transition cursor-pointer disabled:opacity-30 ${
+                      isDark
+                        ? 'border-zinc-800 bg-[#0e0e10] hover:border-zinc-600'
+                        : 'border-zinc-200 bg-zinc-50 hover:border-zinc-400'
+                    }`}
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Download PNG Image (2x)</span>
+                  </button>
+
+                  <button
+                    onClick={() => downloadSvgFile(nodes, edges, isDark)}
+                    disabled={nodes.length === 0}
+                    className={`flex items-center justify-center gap-2 rounded-lg border p-3.5 text-xs font-medium transition cursor-pointer disabled:opacity-30 ${
+                      isDark
+                        ? 'border-zinc-800 bg-[#0e0e10] hover:border-zinc-600'
+                        : 'border-zinc-200 bg-zinc-50 hover:border-zinc-400'
+                    }`}
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Download Vector SVG</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      const url = encodeGraphToUrl(nodes, edges);
+                      window.history.replaceState(null, '', url);
+                      triggerCopyFeedback('shareUrl', url);
+                    }}
+                    disabled={nodes.length === 0}
+                    className={`flex items-center justify-center gap-2 rounded-lg border p-3.5 text-xs font-medium transition cursor-pointer disabled:opacity-30 ${
+                      isDark
+                        ? 'border-zinc-800 bg-[#0e0e10] hover:border-zinc-600'
+                        : 'border-zinc-200 bg-zinc-50 hover:border-zinc-400'
+                    }`}
+                  >
+                    {copiedFlag === 'shareUrl' ? (
+                      <>
+                        <Check className="h-4 w-4 text-emerald-400" />
+                        <span>Copied Shareable URL</span>
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-4 w-4" />
+                        <span>Copy Shareable Diagram Link</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      const blob = new Blob([JSON.stringify({ nodes, edges }, null, 2)], {
+                        type: 'application/json',
+                      });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = 'flowvoice-diagram.json';
+                      a.click();
+                    }}
+                    disabled={nodes.length === 0}
+                    className={`flex items-center justify-center gap-2 rounded-lg border p-3.5 text-xs font-medium transition cursor-pointer disabled:opacity-30 ${
+                      isDark
+                        ? 'border-zinc-800 bg-[#0e0e10] hover:border-zinc-600'
+                        : 'border-zinc-200 bg-zinc-50 hover:border-zinc-400'
+                    }`}
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Download Canvas JSON</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: BILL OF MATERIALS (BOM) / COMPONENT SPECS TABLE */}
+            {exportTab === 'bom' && (
+              <div className="mt-4">
+                <div className="max-h-64 overflow-auto rounded-lg border border-zinc-800">
+                  <table className="w-full text-left text-xs">
+                    <thead
+                      className={`border-b text-[10px] uppercase tracking-wider ${
+                        isDark
+                          ? 'border-zinc-800 bg-[#0e0e10] text-zinc-400'
+                          : 'border-zinc-200 bg-zinc-100 text-zinc-600'
+                      }`}
+                    >
+                      <tr>
+                        <th className="px-3 py-2">#</th>
+                        <th className="px-3 py-2">Component / Stage</th>
+                        <th className="px-3 py-2">Category</th>
+                        <th className="px-3 py-2">Spec / Rating</th>
+                        <th className="px-3 py-2">Output Connections</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/60">
+                      {bomRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-6 text-center text-zinc-500">
+                            No components on canvas.
+                          </td>
+                        </tr>
+                      ) : (
+                        bomRows.map((row) => (
+                          <tr key={row.index}>
+                            <td className="px-3 py-2 font-mono text-zinc-500">{row.index}</td>
+                            <td className="px-3 py-2 font-medium">{row.component}</td>
+                            <td className="px-3 py-2 text-zinc-400">{row.category}</td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-zinc-300">
+                              {row.spec}
+                            </td>
+                            <td className="px-3 py-2 text-zinc-400">{row.connections}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    onClick={() => {
+                      const csv = generateBomCsv(nodes, edges);
+                      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = 'flowvoice-bom-specs.csv';
+                      a.click();
+                    }}
+                    disabled={bomRows.length === 0}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-30 ${
+                      isDark
+                        ? 'bg-zinc-100 text-zinc-900 hover:bg-white'
+                        : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                    }`}
+                  >
+                    Download BOM CSV
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: AI CODE, HARDWARE NETLIST & STUDY NOTES SYNTHESIS */}
+            {exportTab === 'synthesize' && (
+              <div className="mt-3">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'python', label: 'Python / Code' },
+                        { id: 'arduino', label: 'Arduino / Hardware Netlist' },
+                        { id: 'notes', label: 'Study & Revision Notes' },
+                      ] as const
+                    ).map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        onClick={() => handleSynthesizeArtifact(fmt.id)}
+                        disabled={isSynthesizing}
+                        className={`rounded border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                          synthFormat === fmt.id
+                            ? isDark
+                              ? 'border-zinc-500 bg-zinc-800 text-white'
+                              : 'border-zinc-800 bg-zinc-200 text-zinc-900'
+                            : isDark
+                            ? 'border-zinc-800 text-zinc-400 hover:bg-zinc-800'
+                            : 'border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                        }`}
+                      >
+                        {fmt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={() => triggerCopyFeedback('synth', synthesizedOutput)}
+                    disabled={!synthesizedOutput}
+                    className="flex items-center gap-1 rounded border border-zinc-700 px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                  >
+                    {copiedFlag === 'synth' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedFlag === 'synth' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+
+                <pre
+                  className={`max-h-64 overflow-auto rounded-lg border p-3.5 font-mono text-xs whitespace-pre-wrap ${
+                    isDark
+                      ? 'border-zinc-800 bg-[#0e0e10] text-zinc-300'
+                      : 'border-zinc-200 bg-zinc-50 text-zinc-800'
+                  }`}
+                >
+                  {isSynthesizing
+                    ? 'Synthesizing from diagram...'
+                    : synthesizedOutput || 'Select a target format above to generate.'}
+                </pre>
+              </div>
+            )}
+
+            {/* TAB 4: MERMAID */}
+            {exportTab === 'mermaid' && (
+              <div className="mt-3">
+                <pre
+                  className={`max-h-64 overflow-auto rounded-lg border p-3.5 font-mono text-xs ${
+                    isDark
+                      ? 'border-zinc-800 bg-[#0e0e10] text-zinc-300'
+                      : 'border-zinc-200 bg-zinc-50 text-zinc-800'
+                  }`}
+                >
+                  {mermaidCode}
+                </pre>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    onClick={() => triggerCopyFeedback('mermaid', mermaidCode)}
+                    className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
+                      isDark
+                        ? 'bg-zinc-100 text-zinc-900 hover:bg-white'
+                        : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                    }`}
+                  >
+                    {copiedFlag === 'mermaid' ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>{copiedFlag === 'mermaid' ? 'Copied' : 'Copy Mermaid'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

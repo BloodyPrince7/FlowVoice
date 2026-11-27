@@ -103,6 +103,9 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     color = 'slate',
     themeMode = 'dark',
     isHovered = false,
+    isSimulating = false,
+    simStepNumber,
+    isFaulted = false,
     groupWidth = 440,
     groupHeight = 250,
     onLabelChange,
@@ -115,7 +118,11 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     setDraftLabel(label);
   }, [label]);
 
-  const palette = COLOR_PALETTES[color] || COLOR_PALETTES.slate;
+  const palette = isFaulted
+    ? COLOR_PALETTES.rose
+    : isSimulating
+    ? COLOR_PALETTES.emerald
+    : COLOR_PALETTES[color] || COLOR_PALETTES.slate;
   const isDark = themeMode === 'dark';
 
   const commitEdit = () => {
@@ -128,13 +135,26 @@ export const CustomFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   };
 
   const renderSelectionCorners = () => {
-    if (!selected) return null;
     return (
       <>
-        <span className="pointer-events-none absolute -top-1 -left-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
-        <span className="pointer-events-none absolute -top-1 -right-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
-        <span className="pointer-events-none absolute -bottom-1 -left-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
-        <span className="pointer-events-none absolute -bottom-1 -right-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
+        {isSimulating && (
+          <div className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded border border-emerald-500/60 bg-[#13221c] px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-emerald-300 shadow-md z-30">
+            Active {simStepNumber ? `· Step ${simStepNumber}` : ''}
+          </div>
+        )}
+        {isFaulted && !isSimulating && (
+          <div className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded border border-rose-500/60 bg-[#28171b] px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-rose-300 shadow-md z-30">
+            Fault Impact
+          </div>
+        )}
+        {selected && (
+          <>
+            <span className="pointer-events-none absolute -top-1 -left-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
+            <span className="pointer-events-none absolute -top-1 -right-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
+            <span className="pointer-events-none absolute -bottom-1 -left-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
+            <span className="pointer-events-none absolute -bottom-1 -right-1 h-2 w-2 border border-[#3b82f6] bg-white z-30" />
+          </>
+        )}
       </>
     );
   };
