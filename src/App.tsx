@@ -564,9 +564,9 @@ const CanvasWorkspace: React.FC = () => {
           <span className="text-xs font-semibold tracking-tight">FlowVoice</span>
         </div>
 
-        {/* Top-Center: Geometric Shape & Layout Dock */}
+        {/* Top-Center: Geometric Shape & Layout Dock (Mathematically Centered) */}
         <div
-          className={`pointer-events-auto flex items-center gap-0.5 rounded-lg border px-1.5 py-1 shadow-sm ${
+          className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-lg border px-1.5 py-1 shadow-sm ${
             isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
           }`}
         >
@@ -745,95 +745,8 @@ const CanvasWorkspace: React.FC = () => {
         </div>
       </header>
 
-      {/* COLLAPSIBLE EXPLANATION & Q&A SIDE PANEL (Clean Editorial Typography) */}
-      {showAiPanel && (
-        <aside
-          className={`absolute top-14 right-4 z-30 flex max-h-[78vh] w-84 flex-col rounded-xl border shadow-xl ${
-            isDark ? 'border-zinc-800 bg-[#141417]' : 'border-zinc-200 bg-white'
-          }`}
-        >
-          <div
-            className={`flex items-center justify-between border-b px-4 py-2.5 ${
-              isDark ? 'border-zinc-800' : 'border-zinc-200'
-            }`}
-          >
-            <span className="text-xs font-semibold tracking-tight">Diagram Explanation</span>
-            <div className="flex items-center gap-2">
-              {nodes.length > 0 && (
-                <button
-                  onClick={() =>
-                    handleRunCommand(
-                      selectedNodes.length === 1
-                        ? `Explain what the "${selectedNodes[0].data.label}" step does in this diagram`
-                        : 'Explain the step-by-step logic of this diagram'
-                    )
-                  }
-                  disabled={isProcessingVoice}
-                  className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
-                    isDark
-                      ? 'border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
-                      : 'border-zinc-300 bg-zinc-100 hover:bg-zinc-200 text-zinc-800'
-                  }`}
-                >
-                  {selectedNodes.length === 1 ? 'Explain Node' : 'Explain All'}
-                </button>
-              )}
-              <button
-                onClick={() => setShowAiPanel(false)}
-                className="text-xs opacity-50 hover:opacity-100 cursor-pointer px-1"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
-            {aiResponses.length === 0 ? (
-              <div className="py-8 text-center text-xs text-zinc-500">
-                Ask a question in the command bar below (e.g. "explain this diagram") or click Explain All.
-              </div>
-            ) : (
-              aiResponses.map((item) => (
-                <div
-                  key={item.id}
-                  className={`rounded-lg border p-3 text-xs space-y-2 ${
-                    isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-zinc-50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 border-b border-zinc-800/60 pb-1.5">
-                    <span className="truncate font-mono text-[11px] text-zinc-400">
-                      {item.prompt}
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={() => speakTextAloud(item.explanation)}
-                        className="rounded p-1 hover:bg-zinc-800 opacity-60 hover:opacity-100 cursor-pointer"
-                        title="Read aloud"
-                      >
-                        <Volume2 className="h-3 w-3" />
-                      </button>
-                      <span className="font-mono text-[10px] text-zinc-500">{item.timestamp}</span>
-                    </div>
-                  </div>
-
-                  <div className="font-medium text-zinc-200">{item.summary}</div>
-
-                  <div
-                    className={`whitespace-pre-line leading-relaxed text-[12px] ${
-                      isDark ? 'text-zinc-400' : 'text-zinc-600'
-                    }`}
-                  >
-                    {item.explanation}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </aside>
-      )}
-
       {/* CONTEXTUAL FLOATING NODE INSPECTOR */}
-      {selectedNodes.length > 0 && !showAiPanel && (
+      {selectedNodes.length > 0 && (
         <div
           className={`absolute top-14 right-4 z-30 w-52 rounded-xl border p-3 shadow-lg ${
             isDark ? 'border-zinc-800 bg-[#18181b]' : 'border-zinc-200 bg-white'
@@ -967,9 +880,90 @@ const CanvasWorkspace: React.FC = () => {
         </ReactFlow>
       </div>
 
-      {/* CLEAN MONOCHROME BOTTOM COMMAND BAR */}
+      {/* CLEAN MONOCHROME BOTTOM COMMAND BAR + EXPLANATION DRAWER RIGHT ABOVE IT */}
       <div className="pointer-events-none absolute bottom-5 left-1/2 z-30 w-full max-w-xl -translate-x-1/2 px-4">
-        <div className="pointer-events-auto flex flex-col items-center gap-1.5">
+        <div className="pointer-events-auto flex flex-col items-center gap-2">
+          {/* EXPLANATION CARD DIRECTLY ABOVE INPUT BAR */}
+          {showAiPanel && (
+            <div
+              className={`flex max-h-56 w-full flex-col rounded-xl border shadow-2xl ${
+                isDark ? 'border-zinc-800 bg-[#141417]/98' : 'border-zinc-200 bg-white/98'
+              }`}
+            >
+              <div
+                className={`flex items-center justify-between border-b px-3.5 py-2 ${
+                  isDark ? 'border-zinc-800' : 'border-zinc-200'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold tracking-tight">
+                    {aiResponses[0]?.summary || 'Diagram Explanation'}
+                  </span>
+                  {aiResponses[0] && (
+                    <span className="font-mono text-[10px] text-zinc-500">
+                      {aiResponses[0].timestamp}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {aiResponses[0] && (
+                    <button
+                      onClick={() => speakTextAloud(aiResponses[0].explanation)}
+                      className={`rounded p-1 transition cursor-pointer ${
+                        isDark ? 'hover:bg-zinc-800 text-zinc-400' : 'hover:bg-zinc-100 text-zinc-600'
+                      }`}
+                      title="Read aloud"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {nodes.length > 0 && (
+                    <button
+                      onClick={() =>
+                        handleRunCommand(
+                          selectedNodes.length === 1
+                            ? `Explain what the "${selectedNodes[0].data.label}" step does in this diagram`
+                            : 'Explain the step-by-step logic of this diagram'
+                        )
+                      }
+                      disabled={isProcessingVoice}
+                      className={`rounded border px-2 py-0.5 text-[10px] font-medium transition cursor-pointer ${
+                        isDark
+                          ? 'border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
+                          : 'border-zinc-300 bg-zinc-100 hover:bg-zinc-200 text-zinc-800'
+                      }`}
+                    >
+                      {selectedNodes.length === 1 ? 'Explain Node' : 'Explain All'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setShowAiPanel(false)}
+                    className="px-1 text-xs opacity-50 hover:opacity-100 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-3.5 py-2.5">
+                {aiResponses.length === 0 ? (
+                  <div className="py-3 text-center text-xs text-zinc-500">
+                    Ask a question below (e.g. "explain this diagram") or click Explain All.
+                  </div>
+                ) : (
+                  <div
+                    className={`whitespace-pre-line text-xs leading-relaxed ${
+                      isDark ? 'text-zinc-300' : 'text-zinc-700'
+                    }`}
+                  >
+                    {aiResponses[0].explanation}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {(activeTargetChip || statusMessage) && (
             <div className="flex items-center gap-2 text-[11px]">
               {activeTargetChip && (
