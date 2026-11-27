@@ -36,6 +36,9 @@ import {
   Send,
   Globe,
   Workflow,
+  MessageSquareText,
+  Sparkles,
+  Volume2,
 } from 'lucide-react';
 import {
   FlowNode,
@@ -61,6 +64,14 @@ interface HistorySnapshot {
   edges: FlowEdge[];
 }
 
+interface AiResponseItem {
+  id: string;
+  timestamp: string;
+  prompt: string;
+  summary: string;
+  explanation: string;
+}
+
 const CanvasWorkspace: React.FC = () => {
   const { screenToFlowPosition, fitView } = useReactFlow();
 
@@ -70,6 +81,11 @@ const CanvasWorkspace: React.FC = () => {
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>([]);
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
+
+  // AI Explanation Side Panel State
+  const [showAiPanel, setShowAiPanel] = useState(false);
+  const [aiResponses, setAiResponses] = useState<AiResponseItem[]>([]);
+  const [hasUnreadAi, setHasUnreadAi] = useState(false);
 
   // Spatial Context Tracking
   const [cursorCanvasPos, setCursorCanvasPos] = useState<{ x: number; y: number }>({
@@ -201,122 +217,179 @@ const CanvasWorkspace: React.FC = () => {
   }, [hoveredEdgeId, selectedNodes, hoveredNodeId, nodes, edges]);
 
   const applyGraphMutation = useCallback(
-    (mutation: GraphMutationResponse) => {
-      pushUndoSnapshot(nodes, edges);
+    (mutation: GraphMutationResponse, spokenPrompt: string) => {
+      const hasGraphChanges =
+        mutation.replaceAll ||
+        (mutation.addNodes && mutation.addNodes.length > 0) ||
+        (mutation.updateNodes && mutation.updateNodes.length > 0) ||
+        (mutation.deleteNodeIds && mutation.deleteNodeIds.length > 0) ||
+        (mutation.addEdges && mutation.addEdges.length > 0) ||
+        (mutation.deleteEdgeIds && mutation.deleteEdgeIds.length > 0) ||
+        Boolean(mutation.groupSelection);
 
-      let nextNodes = mutation.replaceAll ? [] : [...nodes];
-      let nextEdges = mutation.replaceAll ? [] : [...edges];
+      if (hasGraphChanges) {
+        pushUndoSnapshot(nodes, edges);
 
-      if (mutation.deleteEdgeIds?.length) {
-        const delSet = new Set(mutation.deleteEdgeIds);
-        nextEdges = nextEdges.filter((e) => !delSet.has(e.id));
-      }
+        let nextNodes = mutation.replaceAll ? [] : [...nodes];
+        let nextEdges = mutation.replaceAll ? [] : [...edges];
 
-      if (mutation.deleteNodeIds?.length) {
-        const delNodeSet = new Set(mutation.deleteNodeIds);
-        nextNodes = nextNodes.filter((n) => !delNodeSet.has(n.id));
-        nextEdges = nextEdges.filter(
-          (e) => !delNodeSet.has(e.source) && !delNodeSet.has(e.target)
-        );
-      }
-
-      if (mutation.updateNodes?.length) {
-        const updateMap = new Map(mutation.updateNodes.map((u) => [u.id, u]));
-        nextNodes = nextNodes.map((n) => {
-          const upd = updateMap.get(n.id);
-          if (!upd) return n;
-          return {
-            ...n,
-            data: {
-              ...n.data,
-              ...(upd.label ? { label: upd.label } : {}),
-              ...(upd.shape ? { shape: upd.shape } : {}),
-              ...(upd.color ? { color: upd.color } : {}),
-            },
-          };
-        });
-      }
-
-      if (mutation.addNodes?.length) {
-        const basePos = spatialContext.cursorCanvasPos || { x: 240, y: 200 };
-        mutation.addNodes.forEach((newNode, idx) => {
-          nextNodes.push({
-            id: newNode.id,
-            type: 'custom',
-            position: newNode.position || {
-              x: basePos.x + idx * 230,
-              y: basePos.y,
-            },
-            data: {
-              label: newNode.label,
-              shape: newNode.shape,
-              color: newNode.color,
-            },
-          });
-        });
-      }
-
-      if (mutation.addEdges?.length) {
-        mutation.addEdges.forEach((edgeSpec, idx) => {
-          const strokeHex = edgeSpec.color ? EDGE_COLORS[edgeSpec.color] : '#8b5cf6';
-          nextEdges.push({
-            id: `e_${Date.now()}_${idx}`,
-            source: edgeSpec.source,
-            target: edgeSpec.target,
-            label: edgeSpec.label,
-            animated: edgeSpec.animated ?? true,
-            style: {
-              stroke: strokeHex,
-              strokeWidth: 2,
-              ...(edgeSpec.dashed ? { strokeDasharray: '6 4' } : {}),
-            },
-          });
-        });
-      }
-
-      if (mutation.layoutDirection && mutation.layoutDirection !== 'NONE') {
-        nextNodes = applyAutoLayout(nextNodes, nextEdges, mutation.layoutDirection);
-      }
-
-      if (mutation.groupSelection) {
-        const { label, color, nodeIds } = mutation.groupSelection;
-        const memberNodes = nextNodes.filter(
-          (n) => nodeIds.includes(n.id) && n.data.shape !== 'group'
-        );
-        if (memberNodes.length > 0) {
-          const minX = Math.min(...memberNodes.map((n) => n.position.x));
-          const minY = Math.min(...memberNodes.map((n) => n.position.y));
-          const maxX = Math.max(...memberNodes.map((n) => n.position.x + 200));
-          const maxY = Math.max(...memberNodes.map((n) => n.position.y + 85));
-          const pad = 32;
-
-          const groupNode: FlowNode = {
-            id: `group_${Date.now()}`,
-            type: 'custom',
-            position: { x: minX - pad, y: minY - pad - 8 },
-            zIndex: -1,
-            style: { zIndex: -1 },
-            data: {
-              label,
-              shape: 'group',
-              color,
-              groupWidth: Math.max(280, maxX - minX + pad * 2),
-              groupHeight: Math.max(150, maxY - minY + pad * 2 + 10),
-            },
-          };
-          nextNodes = [groupNode, ...nextNodes];
+        if (mutation.deleteEdgeIds?.length) {
+          const delSet = new Set(mutation.deleteEdgeIds);
+          nextEdges = nextEdges.filter((e) => !delSet.has(e.id));
         }
+
+        if (mutation.deleteNodeIds?.length) {
+          const delNodeSet = new Set(mutation.deleteNodeIds);
+          nextNodes = nextNodes.filter((n) => !delNodeSet.has(n.id));
+          nextEdges = nextEdges.filter(
+            (e) => !delNodeSet.has(e.source) && !delNodeSet.has(e.target)
+          );
+        }
+
+        if (mutation.updateNodes?.length) {
+          const updateMap = new Map(mutation.updateNodes.map((u) => [u.id, u]));
+          nextNodes = nextNodes.map((n) => {
+            const upd = updateMap.get(n.id);
+            if (!upd) return n;
+            return {
+              ...n,
+              data: {
+                ...n.data,
+                ...(upd.label ? { label: upd.label } : {}),
+                ...(upd.shape ? { shape: upd.shape } : {}),
+                ...(upd.color ? { color: upd.color } : {}),
+              },
+            };
+          });
+        }
+
+        if (mutation.addNodes?.length) {
+          const basePos = spatialContext.cursorCanvasPos || { x: 240, y: 200 };
+          mutation.addNodes.forEach((newNode, idx) => {
+            nextNodes.push({
+              id: newNode.id,
+              type: 'custom',
+              position: newNode.position || {
+                x: basePos.x + idx * 230,
+                y: basePos.y,
+              },
+              data: {
+                label: newNode.label,
+                shape: newNode.shape,
+                color: newNode.color,
+              },
+            });
+          });
+        }
+
+        if (mutation.addEdges?.length) {
+          mutation.addEdges.forEach((edgeSpec, idx) => {
+            const strokeHex = edgeSpec.color ? EDGE_COLORS[edgeSpec.color] : '#8b5cf6';
+            nextEdges.push({
+              id: `e_${Date.now()}_${idx}`,
+              source: edgeSpec.source,
+              target: edgeSpec.target,
+              label: edgeSpec.label,
+              animated: edgeSpec.animated ?? true,
+              style: {
+                stroke: strokeHex,
+                strokeWidth: 2,
+                ...(edgeSpec.dashed ? { strokeDasharray: '6 4' } : {}),
+              },
+            });
+          });
+        }
+
+        if (mutation.layoutDirection && mutation.layoutDirection !== 'NONE') {
+          nextNodes = applyAutoLayout(nextNodes, nextEdges, mutation.layoutDirection);
+        }
+
+        if (mutation.groupSelection) {
+          const { label, color, nodeIds } = mutation.groupSelection;
+          const memberNodes = nextNodes.filter(
+            (n) => nodeIds.includes(n.id) && n.data.shape !== 'group'
+          );
+          if (memberNodes.length > 0) {
+            const minX = Math.min(...memberNodes.map((n) => n.position.x));
+            const minY = Math.min(...memberNodes.map((n) => n.position.y));
+            const maxX = Math.max(...memberNodes.map((n) => n.position.x + 200));
+            const maxY = Math.max(...memberNodes.map((n) => n.position.y + 85));
+            const pad = 32;
+
+            const groupNode: FlowNode = {
+              id: `group_${Date.now()}`,
+              type: 'custom',
+              position: { x: minX - pad, y: minY - pad - 8 },
+              zIndex: -1,
+              style: { zIndex: -1 },
+              data: {
+                label,
+                shape: 'group',
+                color,
+                groupWidth: Math.max(280, maxX - minX + pad * 2),
+                groupHeight: Math.max(150, maxY - minY + pad * 2 + 10),
+              },
+            };
+            nextNodes = [groupNode, ...nextNodes];
+          }
+        }
+
+        setNodes(nextNodes);
+        setEdges(nextEdges);
+
+        setTimeout(() => {
+          fitView({ padding: 0.28, duration: 360 });
+        }, 60);
       }
 
-      setNodes(nextNodes);
-      setEdges(nextEdges);
       setStatusMessage(mutation.summary);
 
-      setTimeout(() => {
-        fitView({ padding: 0.28, duration: 360 });
-      }, 60);
+      // Save AI Explanation into the AI Side Panel
+      if (mutation.explanation || mutation.summary) {
+        const newItem: AiResponseItem = {
+          id: `ai_${Date.now()}`,
+          timestamp: new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          prompt: spokenPrompt,
+          summary: mutation.summary || 'Diagram Explanation',
+          explanation: mutation.explanation || mutation.summary,
+        };
+        setAiResponses((prev) => [newItem, ...prev]);
+
+        // Auto-open the AI panel if user explicitly asked an explanation/question or if there were no graph changes
+        const lowerPrompt = spokenPrompt.toLowerCase();
+        const isExplanationQuery =
+          !hasGraphChanges ||
+          lowerPrompt.includes('explain') ||
+          lowerPrompt.includes('samjha') ||
+          lowerPrompt.includes('smjha') ||
+          lowerPrompt.includes('kya ') ||
+          lowerPrompt.includes('kaise') ||
+          lowerPrompt.includes('why') ||
+          lowerPrompt.includes('how ') ||
+          lowerPrompt.includes('complexity') ||
+          lowerPrompt.includes('?');
+
+        if (isExplanationQuery) {
+          setShowAiPanel(true);
+          setHasUnreadAi(false);
+        } else if (!showAiPanel) {
+          setHasUnreadAi(true);
+        }
+      }
     },
-    [nodes, edges, spatialContext.cursorCanvasPos, pushUndoSnapshot, setNodes, setEdges, fitView]
+    [
+      nodes,
+      edges,
+      spatialContext.cursorCanvasPos,
+      showAiPanel,
+      pushUndoSnapshot,
+      setNodes,
+      setEdges,
+      fitView,
+    ]
   );
 
   const handleRunCommand = useCallback(
@@ -325,7 +398,7 @@ const CanvasWorkspace: React.FC = () => {
       if (!text || isProcessingVoice) return;
 
       setIsProcessingVoice(true);
-      setStatusMessage('AI is generating diagram...');
+      setStatusMessage('AI is thinking...');
       try {
         const { mutation } = await executeSpatialVoiceCommand(
           text,
@@ -334,10 +407,10 @@ const CanvasWorkspace: React.FC = () => {
           spatialContext,
           apiKey
         );
-        applyGraphMutation(mutation);
+        applyGraphMutation(mutation, text);
         if (!overrideText) setVoiceInput('');
       } catch (err: any) {
-        setStatusMessage(`AI Error: ${err?.message || 'Failed to generate diagram'}`);
+        setStatusMessage(`AI Error: ${err?.message || 'Failed to process command'}`);
       } finally {
         setIsProcessingVoice(false);
       }
@@ -471,6 +544,14 @@ const CanvasWorkspace: React.FC = () => {
     },
     [nodes, edges, pushUndoSnapshot, setEdges]
   );
+
+  const speakTextAloud = (text: string) => {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1.05;
+    window.speechSynthesis.speak(utterance);
+  };
 
   const mermaidCode = useMemo(() => generateMermaidCode(nodes, edges, 'LR'), [nodes, edges]);
   const isDark = themeMode === 'dark';
@@ -614,12 +695,33 @@ const CanvasWorkspace: React.FC = () => {
           </button>
         </div>
 
-        {/* Top-Right: AI Key, Export, Theme */}
+        {/* Top-Right: AI Explain Panel Toggle, AI Key, Export, Theme */}
         <div
           className={`pointer-events-auto flex items-center gap-1.5 rounded-xl border px-2 py-1 shadow-lg backdrop-blur-md ${
             isDark ? 'border-white/10 bg-[#1a1a22]/90' : 'border-slate-200 bg-white/95'
           }`}
         >
+          <button
+            onClick={() => {
+              setShowAiPanel((prev) => !prev);
+              setHasUnreadAi(false);
+            }}
+            className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+              showAiPanel
+                ? 'bg-violet-600 text-white'
+                : isDark
+                ? 'hover:bg-white/10 text-slate-300'
+                : 'hover:bg-slate-100 text-slate-700'
+            }`}
+            title="Toggle AI Explanation & Q&A Side Panel"
+          >
+            <MessageSquareText className="h-3.5 w-3.5" />
+            <span>AI Response</span>
+            {hasUnreadAi && (
+              <span className="h-2 w-2 rounded-full bg-violet-400 animate-ping" />
+            )}
+          </button>
+
           <button
             onClick={() => setShowApiModal(true)}
             className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
@@ -663,8 +765,100 @@ const CanvasWorkspace: React.FC = () => {
         </div>
       </header>
 
-      {/* CONTEXTUAL FLOATING NODE INSPECTOR (Only visible when 1+ nodes selected) */}
-      {selectedNodes.length > 0 && (
+      {/* COLLAPSIBLE AI EXPLANATION & Q&A SIDE PANEL */}
+      {showAiPanel && (
+        <aside
+          className={`absolute top-16 right-4 z-30 flex max-h-[76vh] w-88 flex-col rounded-2xl border shadow-2xl backdrop-blur-xl transition-all ${
+            isDark ? 'border-white/10 bg-[#181822]/95' : 'border-slate-200 bg-white/95'
+          }`}
+        >
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-violet-400" />
+              <span className="text-xs font-semibold">AI Diagram Explanation</span>
+            </div>
+            <div className="flex items-center gap-2">
+              {nodes.length > 0 && (
+                <button
+                  onClick={() =>
+                    handleRunCommand(
+                      selectedNodes.length === 1
+                        ? `Explain what the "${selectedNodes[0].data.label}" step does in this diagram in simple Hinglish`
+                        : 'Bhai is poore diagram ka step-by-step logic simple Hinglish mein explain kar de'
+                    )
+                  }
+                  disabled={isProcessingVoice}
+                  className="flex items-center gap-1 rounded-lg bg-violet-600/20 hover:bg-violet-600 px-2 py-1 text-[11px] font-semibold text-violet-300 hover:text-white transition cursor-pointer"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>{selectedNodes.length === 1 ? 'Explain Node' : 'Explain Diagram'}</span>
+                </button>
+              )}
+              <button
+                onClick={() => setShowAiPanel(false)}
+                className="text-xs opacity-60 hover:opacity-100 cursor-pointer px-1"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+            {aiResponses.length === 0 ? (
+              <div className="py-8 text-center text-xs opacity-65 space-y-2">
+                <MessageSquareText className="mx-auto h-6 w-6 opacity-40" />
+                <p>
+                  Ask anything about your diagram by voice or text (e.g.,{' '}
+                  <span className="font-mono text-violet-400">
+                    "bhai ye diagram explain krde"
+                  </span>
+                  ), or click <strong>Explain Diagram</strong> above.
+                </p>
+              </div>
+            ) : (
+              aiResponses.map((item) => (
+                <div
+                  key={item.id}
+                  className={`rounded-xl border p-3 text-xs space-y-2 ${
+                    isDark
+                      ? 'border-white/10 bg-white/[0.03]'
+                      : 'border-slate-200 bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-mono text-[11px] text-violet-400">
+                      🎙️ "{item.prompt}"
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={() => speakTextAloud(item.explanation)}
+                        className="rounded p-1 hover:bg-white/10 opacity-70 hover:opacity-100 cursor-pointer"
+                        title="Listen to explanation"
+                      >
+                        <Volume2 className="h-3.5 w-3.5 text-sky-400" />
+                      </button>
+                      <span className="text-[10px] opacity-50">{item.timestamp}</span>
+                    </div>
+                  </div>
+
+                  <div className="font-semibold text-emerald-400">{item.summary}</div>
+
+                  <div
+                    className={`whitespace-pre-line leading-relaxed text-[12px] ${
+                      isDark ? 'text-slate-300' : 'text-slate-700'
+                    }`}
+                  >
+                    {item.explanation}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </aside>
+      )}
+
+      {/* CONTEXTUAL FLOATING NODE INSPECTOR (Visible when 1+ nodes selected and AI panel closed) */}
+      {selectedNodes.length > 0 && !showAiPanel && (
         <div
           className={`absolute top-16 right-4 z-30 w-56 rounded-2xl border p-3 shadow-xl backdrop-blur-md ${
             isDark ? 'border-white/10 bg-[#1a1a22]/95' : 'border-slate-200 bg-white/95'
@@ -865,7 +1059,7 @@ const CanvasWorkspace: React.FC = () => {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleRunCommand();
               }}
-              placeholder='Speak in Hindi or English (e.g. "Algorithm to check if a number is palindrome")'
+              placeholder='Speak to draw or ask (e.g. "Palindrome flowchart" or "bhai ye diagram explain krde")'
               className={`flex-1 bg-transparent px-1 text-sm outline-none ${
                 isDark
                   ? 'text-white placeholder:text-slate-500'

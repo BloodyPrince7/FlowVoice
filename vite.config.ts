@@ -21,10 +21,15 @@ CRITICAL RULES:
    - Resolve "these" / "in dono" -> spatialContext.selectedNodeIds.
    - Resolve "between these two" / "beech mein" -> spatialContext.hoveredEdgeId or edge between selected nodes.
    - Set "replaceAll": false.
+4. When the user asks a QUESTION or asks to EXPLAIN the diagram or a specific selected node (e.g. "bhai ye diagram explain krde", "explain how this works", "iska logic samjhao", "what is the time complexity?", "ye box kya karta hai?"):
+   - Do NOT clear or break the existing diagram! Set "replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": [].
+   - Write a clear, step-by-step explanation in the "explanation" field (in the same language/style the user spoke — Hinglish, Hindi, or English).
+   - Even when generating or editing a diagram, ALWAYS provide a helpful step-by-step breakdown in "explanation" explaining the logic of the flowchart!
 
 Return ONLY a valid JSON object (no markdown fences around it if possible) matching this exact structure:
 {
-  "summary": "1-line description of the generated flowchart or edit",
+  "summary": "1-line description of the generated flowchart, edit, or answer",
+  "explanation": "Clear step-by-step explanation of the diagram, algorithm logic, or answer to the user's question (use bullet points with • or numbered steps separated by newlines)",
   "replaceAll": true,
   "layoutDirection": "TB",
   "addNodes": [

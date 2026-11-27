@@ -8,8 +8,10 @@ CRITICAL RULES:
    - Set "replaceAll": true when generating a new flowchart topic, and "layoutDirection": "TB" (for algorithms) or "LR" (for systems).
 3. When the user gives an incremental or spatial edit command ("this", "these", "between these two", "isko", "in dono ke beech mein"):
    - Resolve spatial references using spatialContext and set "replaceAll": false.
+4. When the user asks to EXPLAIN the diagram or asks a question about it ("bhai diagram explain krde", "explain this", "iska logic samjhao"):
+   - Leave the diagram unchanged ("replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": []) and write a clear step-by-step breakdown in "explanation" (in the user's language: Hinglish, Hindi, or English). Always populate "explanation" even when creating diagrams.
 
-Return ONLY a valid JSON object with: summary, replaceAll, layoutDirection, addNodes, updateNodes, deleteNodeIds, addEdges, deleteEdgeIds, groupSelection.`;
+Return ONLY a valid JSON object with: summary, explanation, replaceAll, layoutDirection, addNodes, updateNodes, deleteNodeIds, addEdges, deleteEdgeIds, groupSelection.`;
 
 function extractJsonObject(rawText) {
   const cleaned = String(rawText)
