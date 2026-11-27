@@ -217,7 +217,11 @@ const CanvasWorkspace: React.FC = () => {
         (mutation.deleteNodeIds && mutation.deleteNodeIds.length > 0) ||
         (mutation.addEdges && mutation.addEdges.length > 0) ||
         (mutation.deleteEdgeIds && mutation.deleteEdgeIds.length > 0) ||
-        Boolean(mutation.groupSelection);
+        Boolean(
+          mutation.groupSelection &&
+            Array.isArray(mutation.groupSelection.nodeIds) &&
+            mutation.groupSelection.nodeIds.length > 0
+        );
 
       if (hasGraphChanges) {
         pushUndoSnapshot(nodes, edges);
@@ -258,16 +262,17 @@ const CanvasWorkspace: React.FC = () => {
         if (mutation.addNodes?.length) {
           const basePos = spatialContext.cursorCanvasPos || { x: 240, y: 200 };
           mutation.addNodes.forEach((newNode, idx) => {
+            if (!newNode) return;
             nextNodes.push({
-              id: newNode.id,
+              id: String(newNode.id || `node_${Date.now()}_${idx}`),
               type: 'custom',
               position: newNode.position || {
                 x: basePos.x + idx * 220,
                 y: basePos.y,
               },
               data: {
-                label: newNode.label,
-                shape: newNode.shape,
+                label: String(newNode.label || 'Step'),
+                shape: newNode.shape || 'process',
                 color: newNode.color || 'slate',
               },
             });
@@ -276,12 +281,16 @@ const CanvasWorkspace: React.FC = () => {
 
         if (mutation.addEdges?.length) {
           mutation.addEdges.forEach((edgeSpec, idx) => {
-            const strokeHex = edgeSpec.color ? EDGE_COLORS[edgeSpec.color] : '#71717a';
+            if (!edgeSpec || !edgeSpec.source || !edgeSpec.target) return;
+            const strokeHex =
+              edgeSpec.color && EDGE_COLORS[edgeSpec.color]
+                ? EDGE_COLORS[edgeSpec.color]
+                : '#71717a';
             nextEdges.push({
               id: `e_${Date.now()}_${idx}`,
-              source: edgeSpec.source,
-              target: edgeSpec.target,
-              label: edgeSpec.label,
+              source: String(edgeSpec.source),
+              target: String(edgeSpec.target),
+              label: edgeSpec.label ? String(edgeSpec.label) : undefined,
               animated: false,
               style: {
                 stroke: strokeHex,
@@ -296,7 +305,11 @@ const CanvasWorkspace: React.FC = () => {
           nextNodes = applyAutoLayout(nextNodes, nextEdges, mutation.layoutDirection);
         }
 
-        if (mutation.groupSelection) {
+        if (
+          mutation.groupSelection &&
+          Array.isArray(mutation.groupSelection.nodeIds) &&
+          mutation.groupSelection.nodeIds.length > 0
+        ) {
           const { label, color, nodeIds } = mutation.groupSelection;
           const memberNodes = nextNodes.filter(
             (n) => nodeIds.includes(n.id) && n.data.shape !== 'group'
@@ -315,7 +328,7 @@ const CanvasWorkspace: React.FC = () => {
               zIndex: -1,
               style: { zIndex: -1 },
               data: {
-                label,
+                label: String(label || 'Group'),
                 shape: 'group',
                 color: color || 'slate',
                 groupWidth: Math.max(260, maxX - minX + pad * 2),

@@ -3,18 +3,59 @@ The user will give you a voice or text command in English, Hindi, or Hinglish.
 
 CRITICAL RULES:
 1. NEVER create a single node whose label is the user's raw prompt!
-2. When the user asks for a flowchart, algorithm, code logic, or system architecture of ANY topic:
-   - Design a COMPLETE, accurate, multi-step flowchart (typically 6 to 10 nodes) with proper shapes ("actor", "process", "decision", "database", "sticky") and colors ("emerald", "violet", "blue", "amber", "rose", "cyan", "slate").
-   - Set "replaceAll": true when generating a new flowchart topic, and "layoutDirection": "TB" (for algorithms) or "LR" (for systems).
-3. When the user gives an incremental or spatial edit command ("this", "these", "between these two", "isko", "in dono ke beech mein"):
-   - Resolve spatial references using spatialContext and set "replaceAll": false.
-4. When the user asks to EXPLAIN the diagram or asks a question about it ("bhai diagram explain krde", "explain this", "iska logic samjhao"):
-   - Set "isExplanationQuery": true, leave the diagram unchanged ("replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": []), and write a clear, natural explanation in ENGLISH ONLY in "explanation" (even if the query was in Hindi/Hinglish) without markdown asterisks so Text-to-Speech can speak it directly. When only drawing or editing a diagram, set "isExplanationQuery": false.
+2. When the user asks for a flowchart, algorithm, code logic, or system architecture of ANY topic (for example: "Algorithm for detecting whether a number is a palindrome or not", "Python code to check even or odd", "binary search", "login system", "e-commerce checkout", etc.):
+   - Think step-by-step about the real algorithm or system architecture.
+   - Design a COMPLETE, accurate, multi-step flowchart (typically 6 to 10 nodes) with proper shapes and connections:
+     - "actor" shape (color "emerald" or "slate") for Start / End / User / Client nodes
+     - "process" shape (color "blue" or "violet" or "slate") for Inputs, Variable initialization (e.g. "rev = 0, temp = n"), Loop steps (e.g. "rev = rev * 10 + n % 10"), Operations, Outputs (e.g. "Print Palindrome")
+     - "decision" shape (color "amber") for ANY condition or loop check (e.g. "While n > 0 ?", "Is temp == rev ?"), with labeled outgoing edges ("Yes" / "No" or "True" / "False")
+     - "database" shape (color "cyan") for any DB / Cache / Storage
+   - Also include loop back-edges when an algorithm has a loop!
+   - When the user asks for a new flowchart/algorithm topic and no specific node is selected for editing, set "replaceAll": true so the canvas shows the clean new flowchart, and set "layoutDirection": "TB" (for algorithms/code) or "LR" (for system architectures).
+3. When the user gives an incremental or spatial edit command on the existing diagram ("add OTP check between these two", "isko decision diamond bana do", "delete this", "connect this to Redis", "isko blue kar do"):
+   - Resolve "this" / "isko" -> spatialContext.selectedNodeIds[0] or spatialContext.hoveredNodeId (or last node).
+   - Resolve "these" / "in dono" -> spatialContext.selectedNodeIds.
+   - Resolve "between these two" / "beech mein" -> spatialContext.hoveredEdgeId or edge between selected nodes.
+   - Set "replaceAll": false.
+4. When the user asks a QUESTION or asks to EXPLAIN the diagram or a selected node (e.g. "bhai ye diagram explain krde", "explain how this works", "iska logic samjhao", "time complexity kya hai?"):
+   - Set "isExplanationQuery": true.
+   - Do NOT modify the diagram! Set "replaceAll": false, "layoutDirection": "NONE", "addNodes": [], "addEdges": [].
+   - Put a clear, natural spoken-style explanation in ENGLISH ONLY inside "explanation" (even if the user asked in Hindi or Hinglish, always write the explanation in clean English without markdown symbols so Text-to-Speech reads it smoothly).
+   - When the user is only asking to create or edit a diagram, set "isExplanationQuery": false and leave "explanation" empty.
 
-Return ONLY a valid JSON object with: summary, isExplanationQuery, explanation, replaceAll, layoutDirection, addNodes, updateNodes, deleteNodeIds, addEdges, deleteEdgeIds, groupSelection.`;
+Return ONLY a valid JSON object matching this exact structure:
+{
+  "summary": "1-line description of the generated flowchart, edit, or answer",
+  "isExplanationQuery": false,
+  "explanation": "Clean English-only explanation when isExplanationQuery is true",
+  "replaceAll": true,
+  "layoutDirection": "TB",
+  "addNodes": [
+    {
+      "id": "n1",
+      "label": "Short Clean Step Title",
+      "shape": "actor",
+      "color": "emerald"
+    }
+  ],
+  "updateNodes": [],
+  "deleteNodeIds": [],
+  "addEdges": [
+    {
+      "source": "n1",
+      "target": "n2",
+      "label": "Yes",
+      "animated": false,
+      "dashed": false,
+      "color": "slate"
+    }
+  ],
+  "deleteEdgeIds": [],
+  "groupSelection": null
+}`;
 
 function extractJsonObject(rawText) {
-  const cleaned = String(rawText)
+  const cleaned = String(rawText || '')
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/```json/gi, '')
     .replace(/```/g, '')
@@ -34,7 +75,9 @@ async function discoverGroqChatModels(apiKey) {
     });
     if (res.ok) {
       const data = await res.json();
-      const allIds = (data.data || []).map((m) => String(m.id));
+      const allIds = (data.data || [])
+        .map((m) => String(m?.id || ''))
+        .filter(Boolean);
       const chatModels = allIds.filter((id) => {
         const l = id.toLowerCase();
         return (
@@ -68,8 +111,15 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
   try {
-    const { apiKey, userPrompt } = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    const key = (apiKey || process.env.VITE_AI_API_KEY || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+    const bodyObj = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+    const { apiKey, userPrompt } = bodyObj;
+    const key = String(
+      apiKey ||
+        process.env.VITE_AI_API_KEY ||
+        process.env.GROQ_API_KEY ||
+        process.env.GEMINI_API_KEY ||
+        ''
+    ).trim();
     if (!key) {
       return res.status(400).json({ ok: false, error: 'Missing API key' });
     }
@@ -88,7 +138,7 @@ export default async function handler(req, res) {
             model,
             messages: [
               { role: 'system', content: SYSTEM_INSTRUCTION },
-              { role: 'user', content: userPrompt },
+              { role: 'user', content: String(userPrompt || '') },
             ],
             temperature: 0.2,
           };
@@ -109,7 +159,7 @@ export default async function handler(req, res) {
               return res.status(200).json({ ok: true, mutation: extractJsonObject(content) });
             }
           } else {
-            lastError = await r.text();
+            lastError = String((await r.text()) || '');
             if (lastError.includes('model_not_found') || lastError.includes('decommissioned')) break;
           }
         }
@@ -127,7 +177,7 @@ export default async function handler(req, res) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          contents: [{ role: 'user', parts: [{ text: String(userPrompt || '') }] }],
           generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
         }),
       });
@@ -138,7 +188,7 @@ export default async function handler(req, res) {
           return res.status(200).json({ ok: true, mutation: extractJsonObject(text) });
         }
       } else {
-        lastGeminiErr = await r.text();
+        lastGeminiErr = String((await r.text()) || '');
       }
     }
     return res.status(500).json({ ok: false, error: lastGeminiErr });
