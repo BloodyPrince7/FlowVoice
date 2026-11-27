@@ -237,7 +237,7 @@ export async function executeSpatialVoiceCommand(
   const cleanKey = getResolvedApiKey(apiKeyFromState);
 
   if (!cleanKey) {
-    throw new Error('Please connect your AI API Key (top-right "AI Key" button) first.');
+    throw new Error('API key not set — click "Set Key" in the top-right bar to add a Groq, Gemini, or OpenAI key.');
   }
 
   const graphSnapshot = {

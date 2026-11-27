@@ -1,0 +1,14 @@
+services:
+  flowvoice:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: flowvoice-app
+    ports:
+      - "5173:5173"
+    environment:
+      - NODE_ENV=development
+      - VITE_AI_API_KEY=${VITE_AI_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    restart: unless-stopped
