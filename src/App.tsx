@@ -1140,9 +1140,6 @@ const CanvasWorkspace: React.FC = () => {
           const flowPos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
           setCursorCanvasPos(flowPos);
         }}
-        onPaneClick={() => {
-          if (faultAffectedIds.size > 0) setFaultAffectedIds(new Set());
-        }}
       >
         <ReactFlow
           nodes={decoratedNodes}
@@ -1151,6 +1148,9 @@ const CanvasWorkspace: React.FC = () => {
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           nodeTypes={nodeTypes}
+          onPaneClick={() => {
+            if (faultAffectedIds.size > 0) setFaultAffectedIds(new Set());
+          }}
           onNodeMouseEnter={(_, node) => setHoveredNodeId(node.id)}
           onNodeMouseLeave={() => setHoveredNodeId(null)}
           onEdgeMouseEnter={(_, edge) => setHoveredEdgeId(edge.id)}
